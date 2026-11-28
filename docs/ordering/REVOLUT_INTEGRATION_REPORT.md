@@ -2,6 +2,28 @@
 
 28 November 2026. Development branch codex/netbud-full-launch, PR #8.
 
+## Approved migration 015 applied and verified
+
+Applied once to healthy netbud-staging / pzorzppbxgqespexuers after a fresh management-identity check, empty-object check and independent checksum comparison with approved commit 13f6c88. Hosted migration version is **20261128124029**, name netbud_015_revolut_sandbox. Original SQL SHA-256 remains **6a0bde5394722070beb3092afc9e84cc1c4a9301e7da05300e8d3c9610357d32**. The existing BEGIN/COMMIT transaction was preserved.
+
+All three private tables exist with RLS enabled. Anonymous and authenticated roles have no table privileges and cannot execute the RPC. Actual SQL requests under each browser role were denied. The function uses SECURITY DEFINER with an empty search_path, zero PUBLIC execute grants and service_role execution enabled. A real hosted service_role transaction successfully reserved a server-priced synthetic order.
+
+Controlled hosted tests in backend/review/015-hosted-verification.sql passed for A$39 pickup, A$53.95 with shipping, accepted-quote A$25 deposit, duplicate reservation/event handling, amount mismatch rejection, immutable evidence, refund snapshots, designer denial and verified-customer isolation. Sandbox completion left real received revenue at zero and real item payment status unpaid. Production transition was refused. Test transactions rolled back. Final counts were zero orders, receipts, provider transactions, real payments and outbox entries, with one existing owner and no active products.
+
+Security advisor findings comprise 43 INFO entries for RLS with no client policies, matching this private server-only architecture, plus one WARN for disabled leaked-password protection. Supabase currently lists leaked-password screening as a Pro feature. The existing Free plan, owner-controlled password and TOTP setup were preserved. [RLS advisor explanation](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy), [password protection availability](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+
+## Checkout URL finding and separate correction
+
+Migration 015 accepts both checkout.revolut.com and sandbox-checkout.revolut.com. Revolut's environment guide confirms separate Sandbox API credentials and host; the Hosted Checkout guide uses generic checkout.revolut.com examples. These documents do not conclusively prove the actual Sandbox response hostname for this account. No genuine API response is available until the owner supplies Sandbox credentials.
+
+Application checks now accept only HTTPS sandbox-checkout.revolut.com/payment-link/ with a UUID-shaped token. Production hostnames, userinfo, explicit nondefault ports, queries, fragments and other paths are refused by the server and both frontends. Replayed links are checked again before returning them. If the real Sandbox API returns another host, the integration fails closed for review.
+
+**Separate database approval required** for backend/review/016_revolut_sandbox_url.sql. LF-normalised SHA-256 is **dce5bd0050d6f1de728ea3f96a11b2335d91bed02fc330847421def92ff7af54**. This proposal adds a strict Sandbox URL constraint and tightens only the RPC binding predicate, including null rejection. It passed local PostgreSQL tests and remains unapplied to hosted Supabase. The approved 015 file remains unchanged.
+
+Current verification passed **150 backend tests** and both mocked payment browser flows at 375, 430, 768, 1024 and 1440px, including deliberate production URL rejection. A fresh allowlisted build verified 190 files with activation disabled. Application changes remain on the development branch. Actual Sandbox checkout URL behaviour, provider payment/card tests and signed hosted callbacks remain blocked on credentials and the separate URL correction approval.
+
+Earlier implementation details follow. The approval request for 015 below is satisfied by the recorded execution above.
+
 ## Actual hosted admin results
 
 Read-only Supabase inspection confirmed the existing active owner UUID bf9b95f7-54f8-4d1a-9101-0188702a601e, one verified TOTP factor and one recent Auth session. The session-live database function returned true. In the owner's actual HTTPS browser session, the dashboard opened as Staff owner. Reports and Staff views loaded, including the correct owner UUID and active state. The existing overview showed zero orders and received revenue of A$0.
@@ -22,15 +44,15 @@ To continue owner testing, sign in again with the existing password and authenti
 
 Sandbox receipts and transactions have separate private tables. They never add real business revenue, alter manual payments, issue refunds/captures or release fulfilment. Sandbox outstanding balances are derived separately. A future production payment ledger adapter requires explicit review and approval.
 
-## New hosted database change awaiting approval
+## Applied migration 015 scope
 
-Prepared SQL is backend/review/015_revolut_sandbox.sql. It is deliberately outside the automatic migration directory and has not been applied to hosted Supabase.
+SQL is backend/review/015_revolut_sandbox.sql. It remains outside the automatic migration directory for explicit hosted execution. Its approved staging execution is recorded above.
 
 LF-normalised SHA-256 is 6a0bde5394722070beb3092afc9e84cc1c4a9301e7da05300e8d3c9610357d32.
 
 The transaction creates only three private tables (revolut_intents, revolut_events, revolut_transactions), their constraints/indexes, immutable evidence triggers, and one server-only public.netbud_revolut RPC. All three tables have RLS and denied client access. The RPC denies public/anon/authenticated execution and grants execution to service_role. Existing migrations, financial rows, Auth settings, staff roles and production records are unchanged.
 
-Approval requested is to apply this exact additive transaction once to netbud-staging / pzorzppbxgqespexuers, then verify hosted ACLs, constraints and synthetic transactions. This does not enable payments or approve production use. Any SQL change requires a refreshed checksum and review.
+The owner approved this exact additive transaction once on netbud-staging / pzorzppbxgqespexuers. Hosted ACL, integrity and synthetic transaction results are recorded above. Any follow-up SQL change requires a separate checksum and review.
 
 ## Cloudflare configuration
 
@@ -65,7 +87,7 @@ Initial local failures exposed an ambiguous SQL column and two incorrect test ex
 
 ## Remaining launch gates and owner actions
 
-1. Approve the exact reviewed staging-only SQL above.
+1. Approve the separate strict URL correction 016 proposed above.
 2. Privately provide Merchant Sandbox credentials through Cloudflare, confirm Merchant/API eligibility, and authorise the Sandbox webhook registration. Then run the official test-card scenarios and canonical API reconciliation using synthetic orders.
 3. Complete natural hosted session-expiration and owner recovery checks. Actual owner MFA, reports, staff view and logout were observed.
 4. Verify real guest OTP delivery, customer checkout, backups/restore, refund operations, seller identity, terms and tax treatment before any public payment release.

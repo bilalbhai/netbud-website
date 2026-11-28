@@ -24,7 +24,7 @@ try {
  for(const width of [375,430,768,1024,1440]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let creation=0;
+  let creation=0,badCheckout=false;
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(url.origin!==origin)return route.abort();
@@ -32,7 +32,7 @@ try {
    if(url.pathname==='/api/ordering/tracking/orders')return route.fulfill({json:{orders:[{id:'10000000-0000-4000-8000-000000000001',reference:'NB-TEST'}],csrf:'synthetic-csrf'}});
    if(url.pathname.endsWith('/status')&&url.pathname.startsWith('/api/'))return route.fulfill({json:[{state:'authorised',amount_cents:3900,refunded_cents:0,review_required:false}]});
    if(url.pathname.endsWith('/checkout')&&url.pathname.startsWith('/api/')){
-    creation++;return route.fulfill({status:202,json:{state:'uncertain',checkout_url:null,sandbox:true}});
+    creation++;return route.fulfill({status:badCheckout?201:202,json:{state:'uncertain',checkout_url:badCheckout?'https://checkout.revolut.com/payment-link/10000000-0000-4000-8000-000000000001':null,sandbox:true}});
    }
    return route.continue();
   });
@@ -42,6 +42,7 @@ try {
   await page.fill('#order','10000000-0000-4000-8000-000000000001');
   await page.click('#create');await page.waitForFunction(()=>document.getElementById('feedback').textContent.includes('reconciliation'));
   await page.click('#status');await page.waitForFunction(()=>document.getElementById('results').textContent.includes('authorised'));
+  badCheckout=true;await page.click('#create');await page.waitForFunction(()=>document.getElementById('feedback').textContent.includes('Unexpected checkout destination'));badCheckout=false;
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if ([375,1440].includes(width)) await page.screenshot({path:path.resolve('.cache/full-launch/revolut-owner-'+width+'.png'),fullPage:true});
   await page.click('#logout');await page.waitForSelector('#login:not([hidden])');
@@ -49,7 +50,8 @@ try {
   await page.click('button[value=status]');await page.waitForFunction(()=>document.getElementById('results').textContent.includes('authorised'));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.click('button[value=checkout]');await page.waitForFunction(()=>document.getElementById('feedback').textContent.includes('reconciliation'));
-  assert.equal(creation,2);assert.deepEqual(errors,[]);
+  badCheckout=true;await page.click('button[value=checkout]');await page.waitForFunction(()=>document.getElementById('feedback').textContent.includes('Unexpected checkout destination'));
+  assert.equal(creation,4);assert.deepEqual(errors,[]);
   console.log('PASS '+width+'px: owner Sandbox controls, uncertain result, canonical status, guest CSRF transition, logout, no overflow');
   await page.close();
  }

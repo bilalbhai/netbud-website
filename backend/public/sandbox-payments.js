@@ -25,7 +25,9 @@ $('payment-form').onsubmit = async event => {
     const data = await api('checkout', body, retry.key);
     if (data.checkout_url) {
       const url = new URL(data.checkout_url);
-      if (url.protocol !== 'https:' || !['checkout.revolut.com','sandbox-checkout.revolut.com'].includes(url.hostname)) throw Error('Unexpected checkout destination.');
+      if (url.protocol !== 'https:' || url.hostname !== 'sandbox-checkout.revolut.com'
+          || !/^\/payment-link\/[a-f0-9-]{36}$/i.test(url.pathname)
+          || url.search || url.hash || url.username || url.password || url.port) throw Error('Unexpected checkout destination.');
       window.location.assign(url.href);
     } else say('Provider outcome is awaiting reconciliation. Repeated clicks will not create another payment.');
   } catch (error) { say(error.message); }

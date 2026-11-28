@@ -1,5 +1,13 @@
 # NetBud full launch execution report
 
+## Revolut staging migration 015 completed · 28 November 2026
+
+Approved SQL from commit 13f6c88 was applied once with its matching checksum, recorded as hosted version 20261128124029. Three private RLS tables and the restricted service-role RPC were verified. Synthetic hosted pricing, quote deposit, idempotency, refund evidence, role/customer isolation and fulfilment denial checks passed and rolled back. Final test data and real payment counts are zero.
+
+The checkout URL review found that approved 015 allows the production hostname. The development application now rejects that hostname in new and replayed links and both customer/owner frontends. A separate strict database correction 016 is prepared and awaiting approval. Actual provider URL behaviour and real Sandbox end-to-end tests await the owner's private credentials.
+
+150 backend tests and payment browser checks at all five widths passed. The advisor reports 43 expected private-table INFO findings and one Free-plan leaked-password protection WARN. [Detailed hosted evidence, URL analysis, correction checksum and owner actions](ordering/REVOLUT_INTEGRATION_REPORT.md).
+
 ## Owner MFA verified and Merchant Sandbox implementation · 28 November 2026
 
 The actual hosted owner dashboard, Reports and Staff views were verified after owner password/TOTP login. Supabase confirmed a verified TOTP factor and live owner session. The authorised logout test returned the app to sign-in and removed the Auth session. Natural hosted expiration, token replay and owner recovery remain incomplete.

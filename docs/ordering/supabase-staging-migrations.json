@@ -96,5 +96,20 @@
     "sha256Lf": "072ba494fa457fdaed8e61408614951b12cb0873db29825ecc52f0aff674d993",
     "applied": true
   },
-  "observationScope": "observed contains the pre-application snapshot. See NETBUD_FULL_LAUNCH_REPORT.md for verified post-migration history and results."
+  "observationScope": "observed contains the pre-application snapshot. See NETBUD_FULL_LAUNCH_REPORT.md for verified post-migration history and results.",
+  "revolutSandbox": {
+    "path": "backend/review/015_revolut_sandbox.sql",
+    "sourceCommit": "13f6c88",
+    "sha256Lf": "6a0bde5394722070beb3092afc9e84cc1c4a9301e7da05300e8d3c9610357d32",
+    "approval": "explicit_staging_only",
+    "applied": true,
+    "hostedVersion": "20261128124029",
+    "projectRef": "pzorzppbxgqespexuers"
+  },
+  "revolutUrlCorrection": {
+    "path": "backend/review/016_revolut_sandbox_url.sql",
+    "sha256Lf": "dce5bd0050d6f1de728ea3f96a11b2335d91bed02fc330847421def92ff7af54",
+    "approval": "not_granted",
+    "applied": false
+  }
 }

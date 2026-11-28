@@ -96,7 +96,7 @@ test('checkout uses trusted amount and validates hosted URL, origin, owner and f
   const fetcher=async(url,options)=>{
    assert.equal(url,'https://sandbox-merchant.revolut.com/api/orders');
    sent=JSON.parse(options.body);assert.equal(options.redirect,'error');
-   return Response.json({id:crypto.randomUUID(),amount:sent.amount,currency:'AUD',metadata:sent.metadata,checkout_url:'https://sandbox-checkout.revolut.com/payment-link/synthetic'});
+   return Response.json({id:crypto.randomUUID(),amount:sent.amount,currency:'AUD',metadata:sent.metadata,checkout_url:'https://sandbox-checkout.revolut.com/payment-link/'+crypto.randomUUID()});
   };
   const handler=createRevolut({env,repo,authenticate:auth,fetcher});
   const r=await handler(request('/api/admin/revolut/checkout',{order_id:o.id,purpose:'balance'}),'test');assert.equal(r.status,201);
@@ -173,5 +173,42 @@ test('canonical mismatch, unknown metadata and duplicate transaction references 
   await assert.rejects(reconcileRevolut(repo,{get:async()=>({...data,currency:'USD'})},data.id,await digest('currency')),/invalid_provider_response/);
   await assert.rejects(reconcileRevolut(repo,{get:async()=>({...data,metadata:{netbud_payment_intent:crypto.randomUUID()}})},data.id,await digest('unknown')),/payment_mismatch/);
   await assert.rejects(reconcileRevolut(repo,{get:async()=>({...data,payments:[data.payments[0],data.payments[0]]})},data.id,await digest('duplicated')),/payment_mismatch/);
+ }finally{await db.close();}
+});
+
+test('staging accepts only explicit Sandbox checkout URLs, rejecting production and URL tricks',async()=>{
+ const intent={id:crypto.randomUUID(),amount_cents:3900};
+ for(const url of [
+  'https://checkout.revolut.com/payment-link/'+crypto.randomUUID(),
+  'https://sandbox-checkout.revolut.com.evil.test/payment-link/'+crypto.randomUUID(),
+  'https://user@sandbox-checkout.revolut.com/payment-link/'+crypto.randomUUID(),
+  'https://sandbox-checkout.revolut.com/payment-link/'+crypto.randomUUID()+'?redirect=production',
+  'https://sandbox-checkout.revolut.com:444/payment-link/'+crypto.randomUUID()
+ ]){
+  const provider=new RevolutSandbox(env,async()=>Response.json({id:crypto.randomUUID(),amount:3900,currency:'AUD',metadata:{netbud_payment_intent:intent.id},checkout_url:url}));
+  await assert.rejects(provider.create(intent,origin),/invalid_provider_response/);
+ }
+});
+
+test('proposed 016 tightens database binding and direct URL writes without modifying 015',async()=>{
+ const {db,repo}=await setup();try{
+  await db.exec(await readFile(new URL('../review/016_revolut_sandbox_url.sql',import.meta.url),'utf8'));
+  const o=await accepted(repo),i=await reserve(repo,o),provider=crypto.randomUUID();
+  for(const url of [null,'https://checkout.revolut.com/payment-link/'+crypto.randomUUID()]){
+   await assert.rejects(repo.rpc('netbud_revolut',{p_action:'bind',p_data:{intent_id:i.id,provider_order:provider,checkout_url:url}}),/invalid_input/);
+  }
+  await assert.rejects(db.query('update netbud.revolut_intents set checkout_url=$1 where id=$2',['https://checkout.revolut.com/payment-link/'+crypto.randomUUID(),i.id]),/revolut_sandbox_checkout_url/);
+  await repo.rpc('netbud_revolut',{p_action:'bind',p_data:{intent_id:i.id,provider_order:provider,checkout_url:'https://sandbox-checkout.revolut.com/payment-link/'+crypto.randomUUID()}});
+ }finally{await db.close();}
+});
+
+test('replaying a pre-correction production checkout URL is rejected without another provider order',async()=>{
+ const {db,repo}=await setup();try{
+  const o=await accepted(repo),i=await reserve(repo,o);
+  await repo.rpc('netbud_revolut',{p_action:'bind',p_data:{intent_id:i.id,provider_order:crypto.randomUUID(),checkout_url:'https://checkout.revolut.com/payment-link/'+crypto.randomUUID()}});
+  const handler=createRevolut({env,repo,authenticate:auth,fetcher:()=>{throw Error('Unexpected network');}});
+  const result=await handler(request('/api/admin/revolut/checkout',{order_id:o.id,purpose:'balance'}),'test');
+  assert.equal(result.status,502);assert.equal((await result.json()).error,'invalid_provider_response');
+  assert.equal((await db.query('select count(*)::int n from netbud.revolut_intents')).rows[0].n,1);
  }finally{await db.close();}
 });

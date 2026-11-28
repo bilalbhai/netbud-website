@@ -13,8 +13,9 @@ function providerId(value) {
 function checkoutUrl(value) {
   let url;
   try { url = new URL(value); } catch { fail(502, 'invalid_provider_response'); }
-  if (url.protocol !== 'https:' || !['sandbox-checkout.revolut.com','checkout.revolut.com'].includes(url.hostname)
-      || url.username || url.password || url.port) fail(502, 'invalid_provider_response');
+  if (url.protocol !== 'https:' || url.hostname !== 'sandbox-checkout.revolut.com'
+      || !/^\/payment-link\/[a-f0-9-]{36}$/i.test(url.pathname)
+      || url.search || url.hash || url.username || url.password || url.port) fail(502, 'invalid_provider_response');
   return url.href;
 }
 
@@ -193,7 +194,8 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
       const intent = await repo.rpc('netbud_revolut', {p_action:'reserve', ...principal,
         p_data:{...body, key:uuid(request.headers.get('idempotency-key')), hash:await digest(JSON.stringify(body))}});
       if (!intent.should_create) {
-        return reply(intent.checkout_url ? 200 : 202, {sandbox:true, state:intent.state, checkout_url:intent.checkout_url || null});
+        const url = intent.checkout_url ? checkoutUrl(intent.checkout_url) : null;
+        return reply(url ? 200 : 202, {sandbox:true, state:intent.state, checkout_url:url});
       }
       let created;
       try { created = await provider.create(intent, env.APP_ORIGIN); }
