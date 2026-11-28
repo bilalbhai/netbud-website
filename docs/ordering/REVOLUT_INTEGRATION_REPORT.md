@@ -1,5 +1,30 @@
 # NetBud Merchant Sandbox integration
 
+## Resume verification — current outcome
+
+Migration 016 was already applied as hosted version **20261128125215**. It was not reapplied. Read-only management access reconfirmed healthy **netbud-staging / pzorzppbxgqespexuers**, migration history, the strict Sandbox URL constraint, the matching RPC predicate, SECURITY DEFINER with empty search_path, denied anon/authenticated execution, service_role execution and RLS on all three private tables. The reviewed 016 checksum remains **dce5bd0050d6f1de728ea3f96a11b2335d91bed02fc330847421def92ff7af54**.
+
+**REAL HOSTED TEST PASSED:** the existing 015 rollback fixture passed again after 016. New `backend/review/016-hosted-verification.sql` passed against the same project: binding null, production, suffix-spoof, userinfo, HTTP and query-redirect URLs was rejected; an approved Sandbox URL bound successfully. All synthetic changes rolled back. No migrations or permissions were changed. Advisor findings remain 43 private-table RLS/no-policy INFO entries and one leaked-password-protection WARN; no security setting or subscription was changed.
+
+The official Merchant OpenAPI schema revealed an implementation defect: dispute notifications carry dispute_id, not order_id. The handler now retrieves the canonical dispute's payment order before reconciling it. Refund-child order callbacks retrieve the canonical original payment. Both paths retain amount/currency/metadata checks and cannot write real received revenue or release fulfilment. Registration events are recorded in `backend/config/revolut-webhook.sandbox.json`. Sources: [Merchant OpenAPI](https://developer.revolut.com/docs/api/merchant.yaml), [signature verification](https://developer.revolut.com/docs/guides/merchant/monitor-and-observe/webhooks/verify-the-payload-signature).
+
+**DEPLOYMENT BLOCKED:** no authorised Cloudflare connector, CLI session or local provider credential is available. The owner confirms the encrypted Merchant Sandbox key and base URL exist in Cloudflare; their presence/type/value has not been independently inspected in this resume. The browser safety stop was respected, with no account-browser retry. Cloudflare's encrypted secret cannot be used from local tests without a separate authorised execution channel.
+
+Actual HTTPS read-only checks still show `/admin/` 200, `/admin/payments/` 404, `/api/revolut/events` 404 and staging configuration guests=false. These are the existing deployment, not the new payment code. No genuine Revolut API call, returned checkout URL, Sandbox card payment or signed provider callback has been verified. The webhook is **not registered**. Manual upload/configuration instructions and the verified ZIP are in [Sandbox setup](REVOLUT_SANDBOX_SETUP.md). Earlier dated entries below are historical; this section supersedes their pending-016 and missing-owner-credential statements.
+
+### Resume test evidence
+
+- **LOCAL/MOCKED PASSED:** full backend suite 151/151, including dispute/refund callbacks, signatures, replay, authorisation, financial isolation, checkout, tracking and packaging.
+- **LOCAL/MOCKED PASSED:** headless payment owner/guest UI checks at 375, 430, 768, 1024 and 1440px; external requests blocked. This used a fresh isolated localhost browser, not the stopped signed-in account browser. The initial runner lacked a Playwright module path; the existing bundled runtime resolved it.
+- **LOCAL PASSED:** 68 form + 18 hero + 15 motion checks (101 total), and 428 growth/SEO checks. npm was unavailable on PATH, so the unchanged package-script commands ran directly with Node.
+- **ARTIFACT VERIFIED:** all 190 ZIP entries and hashes match the allowlist. ZIP checksum and exact upload path are in Sandbox setup.
+- **REAL HOSTED PASSED:** final database counts after rollback are zero orders, real payments, Sandbox intents/events/transactions and active products.
+- **NOT TESTED / BLOCKED:** real Merchant connectivity, actual returned checkout URL, Sandbox card outcomes, provider-signed hosted callbacks, dashboard payment operations and deployment of this build. No secure authorised provider/deployment channel is available.
+
+Changed files in this resume: backend/src/revolut.mjs, backend/test/revolut.test.mjs, backend/config/revolut-webhook.sandbox.json, backend/review/016-hosted-verification.sql, docs/ordering/supabase-staging-migrations.json, docs/ordering/REVOLUT_SANDBOX_SETUP.md, this report and docs/NETBUD_FULL_LAUNCH_REPORT.md. No marketing files, applied migration SQL, prices or PACES content changed.
+
+## Historical execution evidence
+
 28 November 2026. Development branch codex/netbud-full-launch, PR #8.
 
 ## Approved migration 015 applied and verified

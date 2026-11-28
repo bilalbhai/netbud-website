@@ -3,6 +3,10 @@ import {fail, keys, uuid, digest, networkKey} from './core.mjs';
 const BASE = 'https://sandbox-merchant.revolut.com/';
 const VERSION = '2026-10-06';
 const states = new Set(['pending','processing','authorised','completed','failed','cancelled','refunded']);
+const orderEvents = new Set(['ORDER_COMPLETED','ORDER_AUTHORISED','ORDER_CANCELLED','ORDER_FAILED',
+  'ORDER_PAYMENT_AUTHENTICATION_CHALLENGED','ORDER_PAYMENT_AUTHENTICATED',
+  'ORDER_PAYMENT_AUTHORISATION_STARTED','ORDER_PAYMENT_DECLINED','ORDER_PAYMENT_FAILED']);
+const disputeEvents = new Set(['DISPUTE_ACTION_REQUIRED','DISPUTE_UNDER_REVIEW','DISPUTE_WON','DISPUTE_LOST']);
 const encoder = new TextEncoder();
 function providerId(value) {
   // Revolut UUID-shaped references can use non-RFC version nibbles.
@@ -54,6 +58,11 @@ export class RevolutSandbox {
     return {provider_order: order.id, checkout_url: checkoutUrl(order.checkout_url)};
   }
   async get(id) { return this.request('orders/' + providerId(id)); }
+  async disputeOrder(id) {
+    const dispute = await this.request('disputes/' + providerId(id));
+    if (dispute.id !== id || dispute.payment?.currency !== 'AUD') fail(409, 'payment_mismatch');
+    return providerId(dispute.payment?.order_id);
+  }
 }
 
 export async function verifyRevolutWebhook(request, secrets, now = Date.now()) {
@@ -91,13 +100,20 @@ export async function verifyRevolutWebhook(request, secrets, now = Date.now()) {
   let event;
   try { event = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes)); }
   catch { fail(400, 'invalid_webhook'); }
-  providerId(event.order_id);
-  if (typeof event.event !== 'string' || event.event.length > 100) fail(400, 'invalid_webhook');
+  if (disputeEvents.has(event.event)) providerId(event.dispute_id);
+  else if (orderEvents.has(event.event)) providerId(event.order_id);
+  else fail(400, 'unsupported_webhook');
   return {event, fingerprint: await digest(new TextDecoder().decode(bytes))};
 }
 
 export async function reconcileRevolut(repo, provider, id, fingerprint, disputed = false) {
-  const order = await provider.get(id);
+  let order = await provider.get(id);
+  if (order.id !== id) fail(502, 'invalid_provider_response');
+  if (order.type === 'refund') {
+    id = providerId(order.related_order_id);
+    order = await provider.get(id);
+    if (order.type === 'refund') fail(502, 'invalid_provider_response');
+  }
   if (order.id !== id || !states.has(order.state) || order.currency !== 'AUD'
       || !Number.isSafeInteger(order.amount) || order.amount <= 0
       || !Number.isFinite(Date.parse(order.updated_at))) fail(502, 'invalid_provider_response');
@@ -148,7 +164,9 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
         }
         const {event, fingerprint} = await verifyRevolutWebhook(request, secrets);
         // The signed event only requests reconciliation; canonical provider data decides the result.
-        await reconcileRevolut(repo, provider, event.order_id, fingerprint, /DISPUT|CHARGEBACK/.test(event.event));
+        const disputed = disputeEvents.has(event.event);
+        const orderId = disputed ? await provider.disputeOrder(event.dispute_id) : event.order_id;
+        await reconcileRevolut(repo, provider, orderId, fingerprint, disputed);
         return reply(200, {received:true});
       }
       if (request.headers.get('origin') !== env.APP_ORIGIN

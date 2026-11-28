@@ -139,14 +139,27 @@ test('canonical verification prevents fabricated totals and preserves revenue, d
 test('signed webhook fetches provider state, handles duplicates and flags disputes without real financial writes',async()=>{
  const {db,repo}=await setup();try{
   const o=await accepted(repo),i=await reserve(repo,o),data=canonical(i);
-  const handler=createRevolut({env,repo,authenticate:auth,fetcher:async()=>Response.json(data)});
+  const disputeId=crypto.randomUUID();
+  const handler=createRevolut({env,repo,authenticate:auth,fetcher:async url=>Response.json(url.includes('/disputes/')?{id:disputeId,payment:{currency:'AUD',order_id:data.id}}:data)});
   const body=JSON.stringify({event:'ORDER_COMPLETED',order_id:data.id});
   assert.equal((await handler(await signed(body),'network')).status,200);
   assert.equal((await handler(await signed(body),'network')).status,200);
-  assert.equal((await handler(await signed(JSON.stringify({event:'ORDER_DISPUTED',order_id:data.id})),'network')).status,200);
+  assert.equal((await handler(await signed(JSON.stringify({event:'DISPUTE_ACTION_REQUIRED',dispute_id:disputeId})),'network')).status,200);
   assert.equal((await repo.rpc('netbud_revolut',{p_action:'status',p_actor:actors.owner,p_data:{order_id:o.id}}))[0].review_required,true);
   assert.equal((await db.query('select count(*)::int n from netbud.payments')).rows[0].n,0);
   assert.equal((await createRevolut({env:{...env,REVOLUT_SANDBOX_APPROVED:'false'},repo,authenticate:auth})(request('/api/admin/revolut/checkout',{}),'network')).status,404);
+ }finally{await db.close();}
+});
+
+test('refund order callback reconciles only its canonical original payment',async()=>{
+ const {db,repo}=await setup();try{
+  const o=await accepted(repo),i=await reserve(repo,o),data=canonical(i,{refunded_amount:3900});
+  const refundId=crypto.randomUUID();
+  const provider={get:async id=>id===refundId?{id:refundId,type:'refund',related_order_id:data.id}:data};
+  await reconcileRevolut(repo,provider,refundId,await digest('refund-child'));
+  const records=await repo.rpc('netbud_revolut',{p_action:'status',p_actor:actors.owner,p_data:{order_id:o.id}});
+  assert.equal(records[0].refunded_cents,3900);
+  assert.equal((await db.query('select count(*)::int n from netbud.payments')).rows[0].n,0);
  }finally{await db.close();}
 });
 

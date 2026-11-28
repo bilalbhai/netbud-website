@@ -109,7 +109,10 @@
   "revolutUrlCorrection": {
     "path": "backend/review/016_revolut_sandbox_url.sql",
     "sha256Lf": "dce5bd0050d6f1de728ea3f96a11b2335d91bed02fc330847421def92ff7af54",
-    "approval": "not_granted",
-    "applied": false
+    "approval": "explicit_staging_only",
+    "applied": true,
+    "sourceCommit": "2093924",
+    "hostedVersion": "20261128125215",
+    "projectRef": "pzorzppbxgqespexuers"
   }
 }

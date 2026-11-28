@@ -1,5 +1,13 @@
 # NetBud full launch execution report
 
+## Resumed Sandbox setup — current outcome
+
+Migration 016 is independently confirmed applied (version 20261128125215); migrations 001–016 were not rerun. Hosted strict-URL rejection, service-only RPC grants, private-table RLS and rollback-only synthetic financial-isolation tests passed. The existing active owner was not reprovisioned. Dispute/refund webhook compatibility defects were fixed on the development branch using the official Merchant schema.
+
+A new 190-file allowlisted staging ZIP is prepared and hash-verified. It has **not** been deployed. No authorised non-browser Cloudflare access is available; the previous account-browser security stop was respected. Owner-confirmed Sandbox secrets cannot be independently inspected or used through the available tools. Existing HTTPS `/admin/` is 200, but the new `/admin/payments/` and `/api/revolut/events` remain 404. Public guest ordering remains disabled.
+
+The webhook is not registered, actual Sandbox API connectivity/checkout URL/card tests and provider-signed callbacks remain untested, and production launch remains **BLOCKED**. See [current integration evidence](ordering/REVOLUT_INTEGRATION_REPORT.md) and [exact manual staging upload/configuration steps](ordering/REVOLUT_SANDBOX_SETUP.md). Historical entries below retain their original evidence and are superseded by this current status.
+
 ## Revolut staging migration 015 completed · 28 November 2026
 
 Approved SQL from commit 13f6c88 was applied once with its matching checksum, recorded as hosted version 20261128124029. Three private RLS tables and the restricted service-role RPC were verified. Synthetic hosted pricing, quote deposit, idempotency, refund evidence, role/customer isolation and fulfilment denial checks passed and rolled back. Final test data and real payment counts are zero.
