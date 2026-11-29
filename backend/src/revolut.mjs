@@ -4,6 +4,8 @@ const BASE = 'https://sandbox-merchant.revolut.com/';
 const VERSION = '2026-10-06';
 const states = new Set(['pending','processing','authorised','completed','failed','cancelled','refunded']);
 const orderEvents = new Set(['ORDER_COMPLETED','ORDER_AUTHORISED','ORDER_CANCELLED','ORDER_FAILED',
+  'ORDER_INCREMENTAL_AUTHORISATION_AUTHORISED','ORDER_INCREMENTAL_AUTHORISATION_DECLINED',
+  'ORDER_INCREMENTAL_AUTHORISATION_FAILED',
   'ORDER_PAYMENT_AUTHENTICATION_CHALLENGED','ORDER_PAYMENT_AUTHENTICATED',
   'ORDER_PAYMENT_AUTHORISATION_STARTED','ORDER_PAYMENT_DECLINED','ORDER_PAYMENT_FAILED']);
 const disputeEvents = new Set(['DISPUTE_ACTION_REQUIRED','DISPUTE_UNDER_REVIEW','DISPUTE_WON','DISPUTE_LOST']);
@@ -100,9 +102,12 @@ export async function verifyRevolutWebhook(request, secrets, now = Date.now()) {
   let event;
   try { event = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes)); }
   catch { fail(400, 'invalid_webhook'); }
+  if (!event || typeof event !== 'object' || Array.isArray(event)
+      || typeof event.event !== 'string' || !/^[A-Z][A-Z0-9_]{0,99}$/.test(event.event)) fail(400, 'invalid_webhook');
   if (disputeEvents.has(event.event)) providerId(event.dispute_id);
   else if (orderEvents.has(event.event)) providerId(event.order_id);
-  else fail(400, 'unsupported_webhook');
+  // Signed unrelated/future events are acknowledged without trusting their IDs or state.
+  // Exact allowlists above are the only routes into financial reconciliation.
   return {event, fingerprint: await digest(new TextDecoder().decode(bytes))};
 }
 
@@ -163,6 +168,9 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
           secrets.push(env.REVOLUT_WEBHOOK_PREVIOUS_SECRET);
         }
         const {event, fingerprint} = await verifyRevolutWebhook(request, secrets);
+        if (!orderEvents.has(event.event) && !disputeEvents.has(event.event)) {
+          return reply(200, {received:true, ignored:true});
+        }
         // The signed event only requests reconciliation; canonical provider data decides the result.
         const disputed = disputeEvents.has(event.event);
         const orderId = disputed ? await provider.disputeOrder(event.dispute_id) : event.order_id;

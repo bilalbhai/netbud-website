@@ -1,5 +1,9 @@
 # NetBud full launch execution report
 
+## Owner's 26-event Sandbox webhook selection retained
+
+The owner confirms the active **NetBud Sandbox Payments** webhook has all 26 subscriptions. No remote webhook configuration was changed. The development handler authenticates every payload, reconciles exact known order/payment/dispute events against canonical Sandbox data, and safely acknowledges unrelated or unknown event types without financial/fulfilment changes. The reference configuration and setup instructions now preserve all 26. Updated code remains undeployed and real signed-provider delivery remains unverified; production payments and public ordering remain disabled. See [current integration evidence](ordering/REVOLUT_INTEGRATION_REPORT.md).
+
 ## Resumed Sandbox setup — current outcome
 
 Migration 016 is independently confirmed applied (version 20261128125215); migrations 001–016 were not rerun. Hosted strict-URL rejection, service-only RPC grants, private-table RLS and rollback-only synthetic financial-isolation tests passed. The existing active owner was not reprovisioned. Dispute/refund webhook compatibility defects were fixed on the development branch using the official Merchant schema.

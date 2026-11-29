@@ -225,3 +225,59 @@ test('replaying a pre-correction production checkout URL is rejected without ano
   assert.equal((await db.query('select count(*)::int n from netbud.revolut_intents')).rows[0].n,1);
  }finally{await db.close();}
 });
+
+test('all 26 subscribed events are signed, classified and replay-safe without real financial effects',async()=>{
+ const configured=JSON.parse(await readFile(new URL('../config/revolut-webhook.sandbox.json',import.meta.url),'utf8'));
+ assert.equal(configured.events.length,26);assert.equal(new Set(configured.events).size,26);
+ const {db,repo}=await setup();try{
+  const o=await accepted(repo),i=await reserve(repo,o),disputeId=crypto.randomUUID();
+  const data=canonical(i,{state:'pending',payments:[]});let calls=0;
+  const handler=createRevolut({env,repo,authenticate:auth,fetcher:async url=>{
+   calls++;return Response.json(url.includes('/disputes/')?{id:disputeId,payment:{currency:'AUD',order_id:data.id}}:data);
+  }});
+  for(const event of configured.events){
+   const relevant=event.startsWith('ORDER_')||event.startsWith('DISPUTE_');
+   const body=JSON.stringify({event,order_id:data.id,dispute_id:disputeId,state:'completed',amount:999999});
+   const before=calls;
+   for(let replay=0;replay<2;replay++){
+    const response=await handler(await signed(body),'synthetic');
+    assert.equal(response.status,200,event);assert.deepEqual(await response.json(),relevant?{received:true}:{received:true,ignored:true},event);
+   }
+   assert.equal(calls-before,relevant?(event.startsWith('DISPUTE_')?4:2):0,event);
+  }
+  // A completion-shaped event cannot override the provider's actual pending state.
+  const records=await repo.rpc('netbud_revolut',{p_action:'status',p_actor:actors.owner,p_data:{order_id:o.id}});
+  assert.equal(records[0].state,'pending');
+  assert.equal((await db.query('select count(*)::int n from netbud.revolut_transactions')).rows[0].n,0);
+  assert.equal((await db.query('select count(*)::int n from netbud.payments')).rows[0].n,0);
+  assert.equal(Number((await db.query('select received from netbud.admin_orders where id=$1',[o.id])).rows[0].received),0);
+  assert.equal((await db.query('select fulfilment_status from netbud.order_items where order_id=$1',[o.id])).rows[0].fulfilment_status,'pending');
+ }finally{await db.close();}
+});
+
+test('signed unrelated and unknown events are no-ops even with misleading payment identifiers',async()=>{
+ const writes=[];let fetches=0;
+ const repo={rpc:async(name,args)=>{writes.push(name);assert.equal(name,'netbud_rate');return true;}};
+ const handler=createRevolut({env,repo,authenticate:async()=>{throw Error('Unexpected Auth');},fetcher:async()=>{fetches++;throw Error('Unexpected provider call');}});
+ for(const event of ['PAYOUT_COMPLETED','SUBSCRIPTION_FINISHED','DISBURSEMENT_REFUND_COMPLETED','FUTURE_EVENT','ORDER_UNKNOWN_COMPLETED','DISPUTE_FUTURE_EVENT']){
+  const body=JSON.stringify({event,order_id:'untrusted-id',dispute_id:'untrusted-id',state:'completed'});
+  for(let replay=0;replay<2;replay++){
+   const response=await handler(await signed(body),'synthetic');
+   assert.equal(response.status,200);assert.deepEqual(await response.json(),{received:true,ignored:true});
+  }
+  const invalid=await handler(await signed(body,'wrong-signing-secret'),'synthetic');
+  assert.equal(invalid.status,401);
+ }
+ assert.equal(fetches,0);assert.ok(writes.every(name=>name==='netbud_rate'));
+});
+
+test('signed malformed payloads fail safely; relevant events still require valid identifiers',async()=>{
+ const handler=createRevolut({env,repo:{rpc:async()=>true},authenticate:auth,fetcher:async()=>{throw Error('Unexpected provider call');}});
+ for(const payload of ['null','[]','{}','{"event":42}','{"event":""}','{"event":"'+ 'A'.repeat(101)+'"}']){
+  assert.equal((await handler(await signed(payload),'synthetic')).status,400);
+ }
+ for(const event of ['ORDER_COMPLETED','DISPUTE_ACTION_REQUIRED']){
+  const response=await handler(await signed(JSON.stringify({event})),'synthetic');
+  assert.notEqual(response.status,200);
+ }
+});

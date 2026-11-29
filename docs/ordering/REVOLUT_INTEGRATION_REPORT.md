@@ -1,5 +1,19 @@
 # NetBud Merchant Sandbox integration
 
+## All 26 webhook subscriptions preserved
+
+The owner confirms the active Sandbox webhook **NetBud Sandbox Payments**, URL `https://netbud-staging.pages.dev/api/revolut/events`, with all 26 available events selected. This is an owner-confirmed account action, not an independently inspected registration. No subscription changes or registration API calls were performed by this implementation.
+
+The exact allowlist routes 12 order/payment events (including incremental authorisation) and four dispute events into canonical provider reconciliation. Refund-child completion callbacks continue to reconcile their original payment. No event name or claimed event state directly marks an order paid. Amount, AUD currency, intent mapping, provider state, duplicate fingerprints and stale-state protections remain enforced. Incremental authorisation notifications cannot override the fixed server amount or capture funds.
+
+The other ten subscription, payout, disbursement and disbursement-refund events receive HTTP 200 with `{received:true,ignored:true}` only after raw-body signature/timestamp verification. Well-formed unknown event names receive the same no-op acknowledgement. They do not fetch provider records, invoke financial RPCs, retain arbitrary payloads or alter orders/revenue/fulfilment. Only the existing bounded rate-limit operation runs for ignored events. Exact matching prevents names such as ORDER_UNKNOWN_COMPLETED from entering payment handling. Malformed payloads and invalid/expired signatures remain rejected; known relevant events must have valid identifiers.
+
+The reference JSON now records all 26 events without changing the actual webhook. Existing production, guest-order, email and upload activation gates are unchanged. This updated build is not deployed; genuine provider callbacks remain unverified. Earlier statements below about registration pending or a 13-event selection are historical and superseded here.
+
+Validation for this change: **154/154 full local backend tests passed**, including 20 targeted Sandbox tests. New tests deliver every one of the 26 selected event types twice, verify canonical pending state cannot become paid from completion-shaped payloads, ensure unrelated/unknown events make no provider or financial RPC calls, reject bad signatures for ignored categories and reject malformed signed payloads. Existing stale/out-of-order, duplicate, refund/dispute and Sandbox financial-isolation tests passed. **101 website checks and 428 growth/SEO checks passed.** All provider responses were mocked; no genuine callback or card test is claimed. No browser UI files changed.
+
+The updated inert staging package contains 190 allowlisted files; every ZIP entry hash was checked. Exact artifact path/checksum is in the setup guide. No database changes, credential access, remote subscription changes, staging deployment or production activation was performed for this change. Modified files: backend/src/revolut.mjs, backend/config/revolut-webhook.sandbox.json, backend/test/revolut.test.mjs, this report, REVOLUT_SANDBOX_SETUP.md and NETBUD_FULL_LAUNCH_REPORT.md.
+
 ## Resume verification — current outcome
 
 Migration 016 was already applied as hosted version **20261128125215**. It was not reapplied. Read-only management access reconfirmed healthy **netbud-staging / pzorzppbxgqespexuers**, migration history, the strict Sandbox URL constraint, the matching RPC predicate, SECURITY DEFINER with empty search_path, denied anon/authenticated execution, service_role execution and RLS on all three private tables. The reviewed 016 checksum remains **dce5bd0050d6f1de728ea3f96a11b2335d91bed02fc330847421def92ff7af54**.
