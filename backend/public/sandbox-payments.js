@@ -42,10 +42,17 @@ $('status').onclick = async () => {
     for (const item of data) {
       const p = document.createElement('p');
       p.textContent = item.state + ' · AUD ' + (item.amount_cents/100).toFixed(2)
-        + ' · refunded AUD ' + (item.refunded_cents/100).toFixed(2) + (item.review_required?' · Review required':'');
+        + ' · refunded AUD ' + (item.refunded_cents/100).toFixed(2) + (item.review_required?' · Review required':'')
+        + (item.provider_lookup==='checked'?' · Provider checked':item.provider_lookup==='missing_provider_order'?' · Provider order not linked':' · Provider not checked');
       $('results').append(p);
     }
-    say('Canonical Sandbox status checked.');
+    const checked = data.filter(item => item.provider_lookup==='checked').length;
+    const missing = data.filter(item => item.provider_lookup==='missing_provider_order').length;
+    if (!data.length) say('No Sandbox payment attempts recorded.');
+    else if (!checked && missing) say('No provider order is linked. Provider status could not be checked. Do not create another payment.');
+    else if (missing) say(checked + ' provider status checked; ' + missing + ' payment attempt has no provider link. Do not create another payment for the unresolved attempt.');
+    else if (checked) say('Provider status checked for ' + checked + ' linked Sandbox payment attempt(s).');
+    else say('Recorded Sandbox status loaded. Provider status was not checked.');
   } catch (error) { say(error.message); }
   finally { busy = false; $('status').disabled = false; }
 };

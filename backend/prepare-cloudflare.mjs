@@ -25,16 +25,20 @@ export async function inspectArtifact(bundle){
  if(files.length!==allowed.size)throw Error('Missing deployment file');
  return files.sort((a,b)=>a.path.localeCompare(b.path));
 }
-export async function prepareCloudflare(project,origin){
+export async function prepareCloudflare(project,origin,{diagnostics=false}={}){
  if(!/^[a-z0-9][a-z0-9-]{1,56}[a-z0-9]$/.test(project||''))throw Error('Supply the actual Cloudflare staging project name');
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.origin!==origin||url.hostname!==project+'.pages.dev')throw Error('Use the staging project HTTPS pages.dev origin');
- const bundle=await buildStaging(path.join(root,'.cache','netbud-release-'+randomUUID()));
+ if(diagnostics && project!=='netbud-staging')throw Error('Diagnostics are restricted to netbud-staging');
+ const bundle=await buildStaging(path.join(root,'.cache','netbud-release-'+randomUUID()),{diagnostics});
  const vars=JSON.parse(await readFile(new URL('./config/staging.example.json',import.meta.url),'utf8'));
  vars.APP_ORIGIN=origin;
  await writeFile(path.join(bundle.target,'wrangler.json'),JSON.stringify({name:project,pages_build_output_dir:'./public',compatibility_date:'2026-11-20',vars},null,2)+'\n');
  const files=await inspectArtifact(bundle);
- await writeFile(path.join(bundle.target,'artifact-review.json'),JSON.stringify({preparedAt:new Date().toISOString(),purpose:'staging only; all activation gates false',project,origin,files},null,2)+'\n');
- return {directory:bundle.target,publicDirectory:bundle.publicDir,files:files.length,activation:'disabled',deployed:false};
+ await writeFile(path.join(bundle.target,'artifact-review.json'),JSON.stringify({preparedAt:new Date().toISOString(),purpose:'staging only; all activation gates false',project,origin,diagnosticBuildId:bundle.diagnosticBuildId,files},null,2)+'\n');
+ return {directory:bundle.target,publicDirectory:bundle.publicDir,files:files.length,diagnosticBuildId:bundle.diagnosticBuildId,activation:'disabled',deployed:false};
 }
-if(process.argv[1]===fileURLToPath(import.meta.url))console.log(JSON.stringify(await prepareCloudflare(process.argv[2],process.argv[3])));
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ if(process.argv[4] && process.argv[4]!=='--diagnostics')throw Error('Unknown preparation option');
+ console.log(JSON.stringify(await prepareCloudflare(process.argv[2],process.argv[3],{diagnostics:process.argv[4]==='--diagnostics'})));
+}

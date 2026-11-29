@@ -2,13 +2,14 @@ import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,lstat,copyFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {build} from 'esbuild';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const top=new Set(['about','cart','contact','css','custom-websites','free-preview','how-it-works','images','js','portfolio','previews','pricing','privacy','product','services','shop','terms','thank-you']);
 const ext=new Set(['.html','.css','.js','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.mp4','.webm']);
 const sha=v=>createHash('sha256').update(v).digest('hex');
-export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle')){
+export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'),{diagnostics=false}={}){
+ const diagnosticBuildId=diagnostics?'netbud-staging-diag-'+randomUUID():null;
  const target=path.resolve(output);if(!target.startsWith(path.join(root,'.cache')+path.sep))throw Error('Build output must stay in workspace .cache');
  // Fresh directory only: never recursively delete an arbitrary caller-supplied path.
  await mkdir(target,{recursive:true});const publicDir=path.join(target,'public');
@@ -44,11 +45,12 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   return text;
  };
  for(const [dest,source] of Object.entries(appFiles)){const data=transform(await readFile(new URL('./public/'+source,import.meta.url),'utf8'),dest);await mkdir(path.dirname(path.join(publicDir,dest)),{recursive:true});await writeFile(path.join(publicDir,dest),data);manifest.push({path:dest,sha256:sha(data),application:true});}
- const result=await build({entryPoints:[fileURLToPath(new URL('./entry.mjs',import.meta.url))],outfile:path.join(publicDir,'_worker.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',metafile:true,sourcemap:false,legalComments:'none',minify:true});
+ const result=await build({entryPoints:[fileURLToPath(new URL('./entry.mjs',import.meta.url))],outfile:path.join(publicDir,'_worker.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',metafile:true,sourcemap:false,legalComments:'none',minify:true,
+  define:{__NETBUD_DIAGNOSTIC_BUILD__:JSON.stringify(diagnosticBuildId)}});
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');
  await writeFile(path.join(publicDir,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/admin/*','/track/*','/checkout/*','/payment/*','/_worker.js','/backend/*','/docs/*'],exclude:[]}));
  for(const name of ['_worker.js','_routes.json'])manifest.push({path:name,sha256:sha(await readFile(path.join(publicDir,name))),application:true});
- await writeFile(path.join(target,'manifest.json'),JSON.stringify({environment:'staging',source:'bilalbhai/netbud-website',files:manifest,serverModules:Object.keys(result.metafile.inputs)},null,2));
- return {target,publicDir,assets:manifest.length,manifest};
+ await writeFile(path.join(target,'manifest.json'),JSON.stringify({environment:'staging',source:'bilalbhai/netbud-website',diagnosticBuildId,files:manifest,serverModules:Object.keys(result.metafile.inputs)},null,2));
+ return {target,publicDir,assets:manifest.length,manifest,diagnosticBuildId};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))console.log(JSON.stringify(await buildStaging(process.argv[2]),(k,v)=>k==='manifest'?undefined:v));

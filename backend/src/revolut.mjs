@@ -1,4 +1,5 @@
 import {fail, keys, uuid, digest, networkKey} from './core.mjs';
+import {markRevolutDiagnostic} from './staging-diagnostics.mjs';
 
 const BASE = 'https://sandbox-merchant.revolut.com/';
 const VERSION = '2026-10-06';
@@ -29,10 +30,11 @@ export class RevolutSandbox {
   constructor(env, fetcher = fetch) {
     if (env.ENVIRONMENT !== 'staging' || env.REVOLUT_MERCHANT_API_BASE_URL !== BASE
         || !env.REVOLUT_MERCHANT_API_KEY) fail(503, 'sandbox_not_configured');
+    if (typeof env.REVOLUT_MERCHANT_API_KEY !== 'string' || !/^[\x21-\x7e]+$/.test(env.REVOLUT_MERCHANT_API_KEY)) fail(503, 'sandbox_key_format_invalid');
     this.key = env.REVOLUT_MERCHANT_API_KEY;
     this.fetcher = fetcher;
   }
-  async request(path, body) {
+  async request(path, body, diagnose = async()=>{}) {
     let response;
     try {
       response = await this.fetcher(BASE + 'api/' + path, {
@@ -41,23 +43,37 @@ export class RevolutSandbox {
         ...(body ? {body: JSON.stringify(body)} : {}),
         signal: AbortSignal.timeout(5000)
       });
-    } catch { fail(503, 'provider_outcome_uncertain'); }
+    } catch (error) {
+      await diagnose('create_failed', {p_error_code:['AbortError','TimeoutError'].includes(error?.name)?'transport_timeout':'transport_error'});
+      fail(503, 'provider_outcome_uncertain');
+    }
+    await diagnose('provider_response', {p_http_status:response.status});
     // Creation is never automatically retried. Create-order has no documented idempotency guarantee.
     if (!response.ok) fail(response.status >= 500 ? 503 : 502,
       response.status >= 500 || response.status === 429 ? 'provider_outcome_uncertain' : 'provider_rejected');
-    try { return await response.json(); } catch { fail(503, 'provider_outcome_uncertain'); }
+    try { return await response.json(); } catch {
+      await diagnose('create_failed', {p_error_code:'invalid_json'});fail(503, 'provider_outcome_uncertain');
+    }
   }
-  async create(intent, origin) {
+  async create(intent, origin, diagnose = async()=>{}) {
+    await diagnose('create_started');
     const order = await this.request('orders', {
       amount: intent.amount_cents, currency: 'AUD', capture_mode: 'automatic',
       description: 'NetBud Sandbox demonstration',
       metadata: {netbud_payment_intent: intent.id},
       redirect_url: origin + '/payment/'
-    });
-    providerId(order.id);
-    if (order.amount !== intent.amount_cents || order.currency !== 'AUD'
-        || order.metadata?.netbud_payment_intent !== intent.id) fail(502, 'invalid_provider_response');
-    return {provider_order: order.id, checkout_url: checkoutUrl(order.checkout_url)};
+    }, diagnose);
+    try {
+      providerId(order?.id);
+      await diagnose('provider_order_observed', {p_provider_order:order.id});
+      if (order.amount !== intent.amount_cents || order.currency !== 'AUD'
+          || order.metadata?.netbud_payment_intent !== intent.id) fail(502, 'invalid_provider_response');
+      const url=checkoutUrl(order.checkout_url);
+      return {provider_order: order.id, checkout_url:url};
+    } catch(error) {
+      await diagnose('validation_failed', {p_error_code:error.code==='invalid_provider_reference'?'invalid_provider_reference':'invalid_provider_response',p_url_allowed:false});
+      throw error;
+    }
   }
   async get(id) { return this.request('orders/' + providerId(id)); }
   async disputeOrder(id) {
@@ -152,7 +168,8 @@ export async function reconcileRevolut(repo, provider, id, fingerprint, disputed
 export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
   const enabled = () => env.ENVIRONMENT === 'staging' && env.REVOLUT_SANDBOX_APPROVED === 'true';
   return async (request, network) => {
-    const reply = (status, body) => Response.json(body, {status, headers:{'Cache-Control':'no-store'}});
+    const reply = (status, body) => markRevolutDiagnostic(request,
+      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-recovery-20261129'}}));
     try {
       if (!enabled()) return reply(404, {error:'not_found'});
       const url = new URL(request.url);
@@ -205,13 +222,19 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
         keys(body, ['order_id']); uuid(body.order_id);
         const existing = await repo.rpc('netbud_revolut', {p_action:'status', ...principal, p_data:body});
         // Only after scoped lookup may the server fetch a linked provider order.
+        const lookups = new Map();
         for (const intent of existing.slice(-3)) {
           const record = await repo.rpc('netbud_revolut', {p_action:'find',p_data:{intent_id:intent.id}});
+          if (!record || record.id !== intent.id || record.order_id !== body.order_id) fail(409, 'payment_mismatch');
           if (record?.provider_order) {
-            await reconcileRevolut(repo,provider,record.provider_order,null);
-          }
+            await reconcileRevolut(repo,provider,providerId(record.provider_order),null);
+            lookups.set(intent.id, 'checked');
+          } else lookups.set(intent.id, 'missing_provider_order');
         }
-        return reply(200, await repo.rpc('netbud_revolut', {p_action:'status', ...principal, p_data:body}));
+        const current = await repo.rpc('netbud_revolut', {p_action:'status', ...principal, p_data:body});
+        // Preserve the status-array contract; never expose private lookup records,
+        // checkout tokens, or claim that an unlinked intent was provider-checked.
+        return reply(200, current.map(intent => ({...intent, provider_lookup:lookups.get(intent.id) || 'not_checked'})));
       }
       if (!['/api/admin/revolut/checkout','/api/ordering/payments/checkout'].includes(url.pathname)) fail(404, 'not_found');
       keys(body, ['order_id','item_id','purpose']); uuid(body.order_id);
@@ -224,12 +247,15 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
         return reply(url ? 200 : 202, {sandbox:true, state:intent.state, checkout_url:url});
       }
       let created;
-      try { created = await provider.create(intent, env.APP_ORIGIN); }
+      const diagnose=(p_stage,details={})=>repo.rpc('netbud_revolut_diagnostic',{p_intent:intent.id,p_stage,...details});
+      try { created = await provider.create(intent, env.APP_ORIGIN, diagnose); }
       catch (error) {
+        await diagnose('create_failed',{p_error_code:['provider_rejected','provider_outcome_uncertain','invalid_provider_reference','invalid_provider_response'].includes(error.code)?error.code:'backend_unavailable'});
         await repo.rpc('netbud_revolut', {p_action:error.code === 'provider_rejected' ? 'failed' : 'uncertain', p_data:{intent_id:intent.id}});
         throw error;
       }
-      await repo.rpc('netbud_revolut', {p_action:'bind', p_data:{intent_id:intent.id, ...created}});
+      try {await repo.rpc('netbud_revolut', {p_action:'bind', p_data:{intent_id:intent.id, ...created}});}
+      catch(error){await diagnose('bind_failed',{p_error_code:'binding_failed',p_provider_order:created.provider_order});throw error;}
       return reply(201, {sandbox:true, state:'pending', checkout_url:created.checkout_url});
     } catch (error) {
       return reply(error.status || 503, {error:error.code || 'payment_unavailable'});

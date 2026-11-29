@@ -11,7 +11,8 @@ const env={ENVIRONMENT:'staging',APP_ORIGIN:origin,REVOLUT_SANDBOX_APPROVED:'tru
  REVOLUT_MERCHANT_API_KEY:'synthetic-only',REVOLUT_WEBHOOK_SECRET:'synthetic-webhook-secret',RATE_LIMIT_HMAC_SECRET:'r'.repeat(64)};
 const auth=async()=>({id:actors.owner,aal:'aal2',mfaAt:Date.now()/1000});
 async function setup(){
- const f=await database();await f.db.exec(await readFile(new URL('../review/015_revolut_sandbox.sql',import.meta.url),'utf8'));return f;
+ const f=await database();await f.db.exec(await readFile(new URL('../review/015_revolut_sandbox.sql',import.meta.url),'utf8'));
+ await f.db.exec(await readFile(new URL('../review/017_revolut_diagnostics.sql',import.meta.url),'utf8'));return f;
 }
 async function accepted(repo, email='sandbox@example.test'){
  const o=await repo.rpc('netbud_create',{p_body:order(email),p_key:crypto.randomUUID(),p_hash:'fixture'});
