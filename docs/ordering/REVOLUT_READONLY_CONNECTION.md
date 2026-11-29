@@ -1,4 +1,4 @@
-# Read-only Revolut connection check — prepared, not deployed
+# Read-only Revolut connection verified — continuation awaiting approval
 
 ## Why an additional read-only route is needed
 
@@ -57,8 +57,8 @@ Require unchanged uncertain/no-link/no-event/no-transaction state, confirmed
 pre-network runtime failure, verified fixed build, and fresh negative lookup.
 Preserve the consumed previous claim and all history. Retain the no-third-intent
 guard. Do not reset claims, unlock automatically, insert another intent or
-manually mark payment received. Exact recovery SQL remains conditional on the
-real provider result and requires separate approval.
+manually mark payment received. The reviewed recovery SQL described below
+requires separate owner approval.
 
 ## Tests and artifact
 
@@ -80,6 +80,49 @@ ZIP: `.cache/netbud-release-cc0fa025-d2aa-45bb-ae70-e2a75f03d7ac/netbud-revolut-
 SHA-256: `c4e0684bd857328bf4302c0a15ce9cc0143149696d01f11c760bbb830c83f2a3`.
 Every ZIP member was independently checked against the reviewed manifest hash.
 
-Deployment requires owner approval. Rollback: redeploy the previously verified
+Deployment was approved and is verified below. Rollback: redeploy the previously verified
 e720799 artifact; do not modify any database state, approval claims or financial
 records. The read-only route/UI have no database schema dependency.
+
+## Actual hosted verification — 29 November 2026
+
+The approved build is live with `sandbox-connection-read-20261129`. Actual hosted
+security responses: webhook GET 405; unauthenticated connection and checkout
+POST 401; invalid-signature webhook POST 401. No duplicate deployment was made.
+
+After the owner completed password login and MFA, the verified staging owner
+dashboard displayed this sanitised connection result:
+
+```json
+{"sandbox":true,"read_only":true,"complete":true,"http_status":200,"provider_requests":1,"matching_orders":[],"unlinked_amount_candidates":0,"orders_in_window":0,"outcome":"no_matching_order_in_window"}
+```
+
+This is a genuine authenticated Merchant read using the configured server-side
+key. It establishes a successful HTTP 200 and an empty complete list in the
+requested window. It does not establish a successful payment. The result was
+already visible in the authenticated dashboard when inspected; no unnecessary
+second provider request was made.
+
+Independent read-only Supabase verification confirms the current intent remains
+uncertain for AUD 3900, no provider ID/checkout link, zero recorded events and
+transactions, and exactly two existing intents for the test order. No financial
+or approval record was changed.
+
+`backend/review/proposed-transport-continuation.sql` now prepares the exact
+conditional recovery. It revises only the existing restricted RPC and inserts
+one private approval audit record. It permits a single immutable new claim for
+the SAME uncertain intent after a fresh complete negative lookup. The prior
+consumed claim remains untouched, and no third intent or status override is
+introduced. The approval expires after 15 minutes; changed diagnostics, any
+provider evidence or non-owner access prevents continuation. The RPC keeps its
+existing anonymous/authenticated denials and service-role-only execution.
+
+Two local PostgreSQL fixture regressions passed for one-use/concurrent claims,
+permission retention, prior-history preservation, no third intent, and changed
+evidence/non-owner denial. SQL was NOT applied to staging. Separate owner
+approval is required before applying it, followed by a fresh negative lookup
+and read-only precondition checks. The next checkout action is not authorised
+by the connection test alone.
+
+Proposed SQL SHA-256:
+`684cd68388a8e5b50f22602d09ac2c980c5c6a9a4bdc688313e697cabcdbda43`.
