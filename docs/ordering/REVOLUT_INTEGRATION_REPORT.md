@@ -1,5 +1,11 @@
 # NetBud Merchant Sandbox integration
 
+## 404 root-cause investigation
+
+The owner has already saved variables and uploaded the reviewed ZIP; repeating setup is not a diagnosis. New live prefix/response probes point to the Revolut disabled-gate branch. The exact ZIP Worker was executed locally and returned expected 405/401 statuses with synthetic enabled runtime bindings; root Worker hash, layout and `/api/*` routing were verified. No source/packaging defect was reproduced and no security gate was changed. GET 404 is not explained by the webhook-only approval flag, because method checking precedes that flag.
+
+The exact deployed Worker hash and deployment-specific bindings remain unavailable without Cloudflare account read access. [Detailed evidence and precise requested screenshots/metadata](REVOLUT_404_DIAGNOSIS.md) distinguish confirmed results from the remaining binding/deployment inference. No new order or payment was created.
+
 ## Hosted verification and approved test order — 29 November 2026
 
 The hosted payment HTML/JS now return 200 and match the reviewed artifact. Authentication denies anonymous and fabricated tokens; guests=false. However, both owner payment APIs and the callback still return 404, so an active 26-event Worker, Merchant connectivity and real signature verification are not yet confirmed. The owner needs help locating primary-deployment Cloudflare variable settings; precise steps are in [the hosted test report](REVOLUT_HOSTED_TEST_REPORT.md). Saving flags in a dashboard is not proof that the active deployment uses them.

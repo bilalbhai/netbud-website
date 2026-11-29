@@ -1,5 +1,7 @@
 # Revolut hosted staging verification — 29 November 2026
 
+**Follow-up:** the owner has already saved/redeployed the settings. Do not repeat that instruction without new evidence. [The routing investigation](REVOLUT_404_DIAGNOSIS.md) verifies the exact bundled ZIP, distinguishes live Revolut-gate responses from generic routing, and specifies the current deployment metadata needed to determine the account-side cause. Earlier setup suggestions below are superseded by that investigation.
+
 ## Real hosted results
 
 Target: **netbud-staging**, `https://netbud-staging.pages.dev`, Supabase **pzorzppbxgqespexuers**. Management access reconfirmed the correct healthy project before the approved data transaction. No migrations were rerun.
