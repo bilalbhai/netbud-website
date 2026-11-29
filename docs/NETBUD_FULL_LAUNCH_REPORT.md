@@ -1,5 +1,13 @@
 # NetBud full launch execution report
 
+## Latest outcome — 29 November 2026 production marketing release
+
+The owner authorised release of the verified public website while unverified features remain disabled. Marketing-only PR [#9](https://github.com/bilalbhai/netbud-website/pull/9) was merged and successfully deployed as `2dcb001b8529e4844d4ae79b44d2e64314df7256` to https://netbud.com.au. PR #8 remains unmerged; no backend, Sandbox credential or ordering/payment feature was included in production.
+
+Passed 101 existing checks, 428 growth checks and 486 browser checks at five widths. Post-release verification passed for 31 public routes, 47 assets, five exact candidate-file comparisons, eight excluded private/ordering routes, HTTPS/www, and live browser smoke at all five widths. Five contact submissions were intercepted; zero actual enquiries or analytics events were sent. Optional analytics is explicitly disabled pending Google privacy review. Existing design, animations, catalogue/prices and FormSubmit remain preserved.
+
+Sandbox remains locked: the required fresh authenticated provider lookup could not be repeated after the browser URL-verification safety stop. No continuation SQL, third intent, payment request, financial change, DNS/email change or webhook-subscription change occurred. Full production ordering/payment readiness is not claimed. See [actual production result and rollback](NETBUD_PRODUCTION_RELEASE_REPORT.md). Earlier sections below are historical and do not supersede this dated outcome.
+
 ## Immutable deployment comparison corrected
 
 The owner supplied 4c43fd36's URL. Its empty API 404s match the intentional APP_ORIGIN restriction, not proof that dashboard upload omitted the Worker. Both hosts return NetBud's Worker-added admin security headers. The bundled-Worker test now covers this case and passed. Current Cloudflare Direct Upload docs explicitly allow a prebuilt `_worker.js`, while excluding dashboard compilation of a `functions` folder. Actual deployment/Functions metadata remains inaccessible without owner-provided account evidence; no project, deployment method or safety gate was changed. [Evidence and precise Functions screen requested](ordering/REVOLUT_404_DIAGNOSIS.md).

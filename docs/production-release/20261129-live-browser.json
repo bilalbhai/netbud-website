@@ -1,0 +1,42 @@
+{
+  "results": [
+    {
+      "width": 375,
+      "httpsPages": 3,
+      "layoutPassed": true,
+      "contactVisible": true,
+      "mockedFormPassed": true
+    },
+    {
+      "width": 430,
+      "httpsPages": 3,
+      "layoutPassed": true,
+      "contactVisible": true,
+      "mockedFormPassed": true
+    },
+    {
+      "width": 768,
+      "httpsPages": 3,
+      "layoutPassed": true,
+      "contactVisible": true,
+      "mockedFormPassed": true
+    },
+    {
+      "width": 1024,
+      "httpsPages": 3,
+      "layoutPassed": true,
+      "contactVisible": true,
+      "mockedFormPassed": true
+    },
+    {
+      "width": 1440,
+      "httpsPages": 3,
+      "layoutPassed": true,
+      "contactVisible": true,
+      "mockedFormPassed": true
+    }
+  ],
+  "mockedSubmissions": 5,
+  "actualEnquiriesSent": 0,
+  "analyticsRequests": 0
+}

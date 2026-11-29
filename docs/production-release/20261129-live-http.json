@@ -1,0 +1,386 @@
+{
+  "checkedAt": "2026-11-29T11:37:43.162Z",
+  "commit": "2dcb001b8529e4844d4ae79b44d2e64314df7256",
+  "pages": [
+    {
+      "url": "https://netbud.com.au/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/services/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/pricing/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/portfolio/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/about/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/contact/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/free-preview/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/how-it-works/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/nfc-google-review-card/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/custom-nfc-business-card/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/professional-logo-design/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/landing-page/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/portfolio-website/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/business-website/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/ecommerce-website/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/website-redesign/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/google-business-profile-setup/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/google-business-profile-management/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/seo-setup-optimisation/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/monthly-seo-management/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/social-media-content-management/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/business-analytics-tracking-setup/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/domain-professional-email-setup/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/website-hosting-care/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/online-booking-system-setup/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/shop/digital-invoicing-system-setup/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/cart/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/privacy/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/terms/",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/robots.txt",
+      "status": 200
+    }
+  ],
+  "assets": [
+    {
+      "url": "https://netbud.com.au/images/logo-symbol.svg",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/logo-wordmark.svg",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/favicon.svg?v=20261028-b1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/style.min.css?v=a4a0b6c9ad31",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/config.js?v=84b2e5f83b5e",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/products.min.js?v=4e28a47b01f5",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/motion.js?v=20261116-motion1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/main.min.js?v=8c78b7f06f21",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/form-experience.js?v=20261116-motion1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/section-experience.js?v=20261117-carousel1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/marketing-packages.js?v=20261116-motion1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/hero-story.js?v=20261117-loop2",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/shop.min.css?v=814c4453cafd",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/polish.min.css?v=5035b1f0a9f3",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/motion.min.css?v=dc442dd47ec1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/scroll-experience.min.css?v=ebaf6b527891",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/scroll-experience.js?v=20261117-scroll1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/website-hero-nfc.min.css?v=49047104934c",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/signature-product.min.css?v=39ccbd5a92f8",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/agency-showcase.min.css?v=dc4401e2d32a",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/css/brand-arrival.min.css?v=c66b397d4f1c",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/brand-arrival.js?v=20261117-arrival20",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/logo.svg?v=20261028-b1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/business-website-consultation.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/nfc-business-card.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/nfc-google-review.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/workspace-studio.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/icon.svg?v=20261028-b1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-cafe.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-portfolio.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-booking.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-analytics.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/logo-dark.svg?v=20261028-b1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/section-experience.js?v=20261116-motion1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/js/hero-story.js?v=20261116-motion1",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-seo-setup.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/professional-logo-design.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-care.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-social.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-landing.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-store.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-redesign.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-profile-setup.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-profile-care.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-seo-monthly.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-email.webp",
+      "status": 200
+    },
+    {
+      "url": "https://netbud.com.au/images/demo-invoice.webp",
+      "status": 200
+    }
+  ],
+  "hashes": [
+    {
+      "file": "js/config.js",
+      "sha256": "84b2e5f83b5e5cf857762aa057d48da0f13f971052e0793d8d3a56775fe47ce9",
+      "matchesCandidate": true
+    },
+    {
+      "file": "js/main.min.js",
+      "sha256": "8c78b7f06f21949190ca5d2bc0d812625b96655de097b31d1f12d20633e2d847",
+      "matchesCandidate": true
+    },
+    {
+      "file": "index.html",
+      "sha256": "5e230f3b465eb1f5385ad6d0427cfa7d769effcaa643ef66fe3c1d8cb2514253",
+      "matchesCandidate": true
+    },
+    {
+      "file": "contact/index.html",
+      "sha256": "79db6f29b0df07e31152503478b04a205355c04cbc61d638a319a64325596bfa",
+      "matchesCandidate": true
+    },
+    {
+      "file": "privacy/index.html",
+      "sha256": "1343cc90e9ff1e044e8842a36f6fcfa720827243842fe6faa72005028907d445",
+      "matchesCandidate": true
+    }
+  ],
+  "privateAndOrderingRoutes": [
+    {
+      "path": "/admin/",
+      "status": 404
+    },
+    {
+      "path": "/checkout/",
+      "status": 404
+    },
+    {
+      "path": "/track/",
+      "status": 404
+    },
+    {
+      "path": "/payment/",
+      "status": 404
+    },
+    {
+      "path": "/_worker.js",
+      "status": 404
+    },
+    {
+      "path": "/backend/review/015_revolut_sandbox.sql",
+      "status": 404
+    },
+    {
+      "path": "/api/admin/revolut/connection",
+      "status": 404
+    },
+    {
+      "path": "/api/ordering/payments/checkout",
+      "status": 404
+    }
+  ],
+  "www": {
+    "url": "https://netbud.com.au/",
+    "status": 200
+  },
+  "actualEnquiriesSent": 0
+}
