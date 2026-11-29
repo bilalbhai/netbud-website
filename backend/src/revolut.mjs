@@ -1,5 +1,6 @@
 import {fail, keys, uuid, digest, networkKey} from './core.mjs';
 import {markRevolutDiagnostic} from './staging-diagnostics.mjs';
+import {inspectSandboxIntent} from './revolut-read.mjs';
 
 const BASE = 'https://sandbox-merchant.revolut.com/';
 const VERSION = '2026-10-06';
@@ -174,7 +175,7 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
   const enabled = () => env.ENVIRONMENT === 'staging' && env.REVOLUT_SANDBOX_APPROVED === 'true';
   return async (request, network) => {
     const reply = (status, body) => markRevolutDiagnostic(request,
-      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-fetch-binding-20261129'}}));
+      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-connection-read-20261129'}}));
     try {
       if (!enabled()) return reply(404, {error:'not_found'});
       const url = new URL(request.url);
@@ -223,6 +224,16 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
       // Read once with a strict bound; do not trust Content-Length.
       const bytes = await boundedBody(request, 2048);
       let body; try { body = JSON.parse(bytes); } catch { fail(400, 'invalid_input'); }
+      if(url.pathname==='/api/admin/revolut/connection'){
+        // Read-only probe cannot reserve, bind, reconcile or unlock an intent.
+        if(guest||env.APP_ORIGIN!=='https://netbud-staging.pages.dev')fail(404,'not_found');
+        keys(body,['order_id']);uuid(body.order_id);
+        const scoped=await repo.rpc('netbud_revolut',{p_action:'status',...principal,p_data:body});
+        const latest=scoped.at(-1);if(!latest)fail(404,'no_sandbox_intent');
+        const record=await repo.rpc('netbud_revolut',{p_action:'find',p_data:{intent_id:latest.id}});
+        if(!record||record.id!==latest.id||record.order_id!==body.order_id)fail(409,'payment_mismatch');
+        return reply(200,await inspectSandboxIntent(provider,record));
+      }
       if (url.pathname === '/api/admin/revolut/status' || url.pathname === '/api/ordering/payments/status') {
         keys(body, ['order_id']); uuid(body.order_id);
         const existing = await repo.rpc('netbud_revolut', {p_action:'status', ...principal, p_data:body});

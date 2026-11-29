@@ -60,3 +60,9 @@ $('logout').onclick = async () => {
   try { await window.NetBudStaff.logout(); }
   finally { $('workspace').hidden = true; $('login').hidden = false; say('Session ended.'); }
 };
+$('connection').onclick=async()=>{
+  if(busy)return;busy=true;$('connection').disabled=true;
+  try{const data=await api('connection',{order_id:$('order').value.trim()});say(JSON.stringify(data));}
+  catch(error){say(error.message);}
+  finally{busy=false;$('connection').disabled=false;}
+};
