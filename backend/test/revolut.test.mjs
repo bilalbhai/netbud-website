@@ -96,7 +96,7 @@ test('checkout uses trusted amount and validates hosted URL, origin, owner and f
   const o=await accepted(repo);let sent;
   const fetcher=async(url,options)=>{
    assert.equal(url,'https://sandbox-merchant.revolut.com/api/orders');
-   sent=JSON.parse(options.body);assert.equal(options.redirect,'error');
+   sent=JSON.parse(options.body);assert.equal(options.redirect,'manual');
    return Response.json({id:crypto.randomUUID(),amount:sent.amount,currency:'AUD',metadata:sent.metadata,checkout_url:'https://sandbox-checkout.revolut.com/payment-link/'+crypto.randomUUID()});
   };
   const handler=createRevolut({env,repo,authenticate:auth,fetcher});

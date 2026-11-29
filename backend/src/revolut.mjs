@@ -32,13 +32,17 @@ export class RevolutSandbox {
         || !env.REVOLUT_MERCHANT_API_KEY) fail(503, 'sandbox_not_configured');
     if (typeof env.REVOLUT_MERCHANT_API_KEY !== 'string' || !/^[\x21-\x7e]+$/.test(env.REVOLUT_MERCHANT_API_KEY)) fail(503, 'sandbox_key_format_invalid');
     this.key = env.REVOLUT_MERCHANT_API_KEY;
-    this.fetcher = fetcher;
+    // Workers' native fetch validates its receiver. Never invoke it with the
+    // RevolutSandbox instance as `this` (which fails before any HTTP request).
+    this.fetcher = fetcher.bind(globalThis);
   }
   async request(path, body, diagnose = async()=>{}) {
     let response;
     try {
       response = await this.fetcher(BASE + 'api/' + path, {
-        method: body ? 'POST' : 'GET', redirect: 'error',
+        // Workers supports manual/follow, not redirect:'error'. Never forward
+        // the Merchant credential to a redirect destination.
+        method: body ? 'POST' : 'GET', redirect: 'manual',
         headers: {Authorization: 'Bearer ' + this.key, 'Revolut-Api-Version': VERSION, 'Content-Type': 'application/json'},
         ...(body ? {body: JSON.stringify(body)} : {}),
         signal: AbortSignal.timeout(5000)
@@ -48,6 +52,7 @@ export class RevolutSandbox {
       fail(503, 'provider_outcome_uncertain');
     }
     await diagnose('provider_response', {p_http_status:response.status});
+    if(response.status >= 300 && response.status < 400) fail(503, 'provider_outcome_uncertain');
     // Creation is never automatically retried. Create-order has no documented idempotency guarantee.
     if (!response.ok) fail(response.status >= 500 ? 503 : 502,
       response.status >= 500 || response.status === 429 ? 'provider_outcome_uncertain' : 'provider_rejected');
@@ -169,7 +174,7 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
   const enabled = () => env.ENVIRONMENT === 'staging' && env.REVOLUT_SANDBOX_APPROVED === 'true';
   return async (request, network) => {
     const reply = (status, body) => markRevolutDiagnostic(request,
-      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-rpc204-20261129'}}));
+      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-fetch-binding-20261129'}}));
     try {
       if (!enabled()) return reply(404, {error:'not_found'});
       const url = new URL(request.url);
