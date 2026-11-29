@@ -3,10 +3,24 @@ window.NetBudStaff=(()=>{
  let config,token=null,expires=0,preMfa=null,factor=null;
  const $=id=>document.getElementById(id);
  async function provider(path,body,jwt){
-  const r=await fetch(config.supabaseUrl+'/auth/v1/'+path,{method:body?'POST':'GET',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(10000)});
-  const v=await r.json();if(!r.ok)throw Error('Authentication could not be completed. Check your details or contact the owner.');return v;
+  try{
+   const r=await fetch(config.supabaseUrl+'/auth/v1/'+path,{method:body?'POST':'GET',headers:{apikey:config.publishableKey,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(10000)});
+   if(!r.ok)throw Error('rejected');
+   // Supabase logout may succeed with no response body. No other Auth operation
+   // may treat an empty response as a token, factor or MFA verification result.
+   if(r.status===204&&path==='logout?scope=local')return null;
+   const v=await r.json();if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid response');return v;
+  }catch{throw Error('Authentication could not be completed. Check your details or contact the owner.');}
  }
- function clear(){token=null;expires=0;preMfa=null;factor=null;if($('enrol-secret'))$('enrol-secret').textContent='';}
+ async function loadConfig(){
+  if(config)return config;
+  try{
+   const r=await fetch('/api/staging/config',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('unavailable');
+   const v=await r.json();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(v?.supabaseUrl)||typeof v.publishableKey!=='string'||!v.publishableKey)throw Error('invalid');
+   config=v;return config;
+  }catch{throw Error('Staff authentication is not configured or is temporarily unavailable. Please try again.');}
+ }
+ function clear(){token=null;expires=0;preMfa=null;factor=null;if($('enrol-secret'))$('enrol-secret').textContent='';if($('staff-code'))$('staff-code').value='';}
  return {
  token(){if(Date.now()>=expires){token=null;return null;}return token;},
  async logout(){const current=token;clear();if(current)await provider('logout?scope=local',{},current);},
@@ -14,8 +28,7 @@ window.NetBudStaff=(()=>{
   $('login-form').onsubmit=async e=>{
    e.preventDefault();$('login-button').disabled=true;
    try{
-    config ||=await (await fetch('/api/staging/config',{cache:'no-store'})).json();
-    if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl))throw Error('Staff authentication is not configured.');
+    await loadConfig();
     if(!preMfa){
      const password=$('staff-password').value;$('staff-password').value='';
      const v=await provider('token?grant_type=password',{email:$('staff-email').value.trim(),password});preMfa=v.access_token;
@@ -26,7 +39,7 @@ window.NetBudStaff=(()=>{
     }
     const challenge=await provider('factors/'+encodeURIComponent(factor)+'/challenge',{},preMfa);
     const v=await provider('factors/'+encodeURIComponent(factor)+'/verify',{challenge_id:challenge.id,code:$('staff-code').value.trim()},preMfa);
-    $('staff-code').value='';$('enrol-secret').textContent='';if(typeof v.access_token!=='string'||!Number.isFinite(v.expires_in))throw Error('MFA verification failed.');
+    $('staff-code').value='';$('enrol-secret').textContent='';if(typeof v.access_token!=='string'||!v.access_token||!Number.isFinite(v.expires_in)||v.expires_in<=0)throw Error('MFA verification failed.');
     token=v.access_token;expires=Date.now()+Math.min(v.expires_in,1800)*1000;preMfa=null;factor=null;await onReady();
    }catch(error){clear();$('staff-code-section').hidden=true;$('staff-code').required=false;say(error.message);}
    finally{$('login-button').disabled=false;}

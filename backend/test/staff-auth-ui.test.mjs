@@ -1,0 +1,40 @@
+// VM frontend boundary tests. All Auth/config responses are synthetic.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const source=await readFile(new URL('../public/staff-auth.js',import.meta.url),'utf8');
+const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic'});
+const login=()=>[Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'synthetic-factor',factor_type:'totp',status:'verified'}]})];
+const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',expires_in:expires})];
+function harness(responses){
+ const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){}}]));
+ nodes['staff-email'].value='owner@example.test';nodes['staff-password'].value='synthetic-only';
+ const context={window:{},document:{getElementById:id=>nodes[id]},Date,AbortSignal,fetch:async(url,options)=>{calls.push({url,options});if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
+ vm.runInNewContext(source,context);let ready=0;context.window.NetBudStaff.bind(async()=>{ready++;},m=>messages.push(m));
+ return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:()=>nodes['login-form'].onsubmit({preventDefault(){}})};
+}
+test('successful 204 logout clears memory without parsing JSON or retaining OTP/setup text',async()=>{
+ const f=harness([configured(),...login(),...verify(),new Response(null,{status:204})]);
+ await f.submit();f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.api.token(),'synthetic-aal2');
+ f.nodes['staff-code'].value='654321';f.nodes['enrol-secret'].textContent='synthetic-private-key';
+ await f.api.logout();assert.equal(f.api.token(),null);assert.equal(f.nodes['staff-code'].value,'');assert.equal(f.nodes['enrol-secret'].textContent,'');
+ const call=f.calls.at(-1);assert.ok(call.url.endsWith('/auth/v1/logout?scope=local'));assert.equal(call.options.method,'POST');assert.equal(call.options.headers.Authorization,'Bearer synthetic-aal2');
+});
+test('logout network failure still clears local session and exposes only fixed safe error',async()=>{
+ const f=harness([configured(),...login(),...verify(),new Error('PRIVATE_PROVIDER_DETAIL')]);await f.submit();await f.submit();
+ await assert.rejects(f.api.logout(),/Authentication could not be completed/);assert.equal(f.api.token(),null);assert.equal(JSON.stringify(f.messages).includes('PRIVATE_PROVIDER_DETAIL'),false);
+});
+test('temporary bad config is not cached; retry can proceed through fresh configuration',async()=>{
+ const f=harness([new Response('PRIVATE_HTML',{status:503}),configured(),...login()]);
+ await f.submit();assert.equal(f.api.token(),null);assert.match(f.messages.at(-1),/temporarily unavailable/);
+ f.nodes['staff-password'].value='synthetic-again';await f.submit();assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.calls.filter(c=>c.url==='/api/staging/config').length,2);
+ assert.equal(JSON.stringify(f.messages).includes('PRIVATE_HTML'),false);
+});
+test('malformed successful Auth JSON fails safely and never opens dashboard',async()=>{
+ const f=harness([configured(),new Response('PRIVATE_HTML',{status:200})]);await f.submit();assert.equal(f.ready(),0);assert.equal(f.api.token(),null);assert.equal(f.messages.at(-1),'Authentication could not be completed. Check your details or contact the owner.');
+});
+test('204 token/MFA responses and non-positive expiry cannot establish authenticated UI state',async()=>{
+ const empty=harness([configured(),new Response(null,{status:204})]);await empty.submit();assert.equal(empty.ready(),0);assert.equal(empty.api.token(),null);
+ for(const expires of [0,-1]){const f=harness([configured(),...login(),...verify(expires)]);await f.submit();await f.submit();assert.equal(f.ready(),0);assert.equal(f.api.token(),null);assert.equal(f.nodes['staff-code'].value,'');}
+});

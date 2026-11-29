@@ -13,7 +13,7 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  let origin;try{origin=new URL(env.APP_ORIGIN);if(origin.protocol!=='https:'||origin.origin!==env.APP_ORIGIN)throw Error();}catch{return unavailable;}
  if(env.ENVIRONMENT!=='staging'||env.STAGING_ADMIN_APPROVED!=='true')return unavailable;
  if(['netbud.com.au','www.netbud.com.au'].includes(origin.hostname))return unavailable;
- repo ||=supabaseRepository(env);
+ repo ||=supabaseRepository(env,fetcher);
  const verify=authenticate||supabaseAuth(env,fetcher);
  const staff=async request=>{const identity=await verify(request);if(!identity.sessionId||!await repo.rpc('netbud_staff_session_live',{p_actor:identity.id,p_session:identity.sessionId}))fail(401,'authentication_required');return identity;};
  const allowed=new Set((env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
@@ -42,7 +42,7 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
 }
 export async function runOperations(env,{repo,fetcher=fetch}={}){
  if(env.ENVIRONMENT!=='staging'||env.SCHEDULER_APPROVED!=='true')return {disabled:true};
- repo ||=supabaseRepository(env);const maintenance=await repo.rpc('netbud_maintenance');
+ repo ||=supabaseRepository(env,fetcher);const maintenance=await repo.rpc('netbud_maintenance');
  if(env.TRANSACTIONAL_EMAIL_ENABLED!=='true'||env.EMAIL_DOMAIN_VERIFIED!=='true'||env.EMAIL_OWNER_APPROVED!=='true')return {maintenance,email:'disabled'};
  const sender=new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:env.RESEND_API_KEY,allowedRecipients:(env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(x=>x.trim()).filter(Boolean),fetcher});
  let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true}))attempts++;

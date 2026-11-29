@@ -54,12 +54,17 @@ export class MockLaunchSender {
 }
 export class ResendSender {
  constructor({enabled=false,domainVerified=false,ownerApproved=false,apiKey,allowedRecipients=[],fetcher=fetch}){
-  this.real=true;this.enabled=enabled&&domainVerified&&ownerApproved;this.apiKey=apiKey;this.allow=new Set(allowedRecipients);this.fetcher=fetcher;
+  // Workers' native fetch is receiver-sensitive. An instance-method invocation
+  // must retain the global receiver, just like the Merchant transport.
+  this.real=true;this.enabled=enabled&&domainVerified&&ownerApproved;this.apiKey=apiKey;this.allow=new Set(allowedRecipients);this.fetcher=fetcher.bind(globalThis);
  }
  async send(mail,dedupe){
   if(!this.enabled||!this.apiKey||!this.allow.has(mail.to))throw Error('Real sending not authorised');
   if(/[\r\n]/.test(mail.to+mail.subject)||!dedupe||dedupe.length>200)throw Error('Invalid message');
-  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
+  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
+  // Never forward a server credential/mail body to a redirect destination or
+  // infer whether a provider accepted a message from a redirect response.
+  if(r.status>=300&&r.status<400)return {outcome:'uncertain'};
   let v;try{v=await r.json();}catch{return {outcome:'uncertain'};}
   // 5xx/timeout can occur after acceptance: never retry automatically on ambiguous results.
   if(r.ok&&typeof v.id==='string'&&/^[a-f0-9-]{36}$/.test(v.id))return {outcome:'accepted',id:v.id};
