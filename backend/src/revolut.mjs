@@ -169,7 +169,7 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
   const enabled = () => env.ENVIRONMENT === 'staging' && env.REVOLUT_SANDBOX_APPROVED === 'true';
   return async (request, network) => {
     const reply = (status, body) => markRevolutDiagnostic(request,
-      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-recovery-20261129'}}));
+      Response.json(body, {status, headers:{'Cache-Control':'no-store','X-NetBud-Payment-Version':'sandbox-rpc204-20261129'}}));
     try {
       if (!enabled()) return reply(404, {error:'not_found'});
       const url = new URL(request.url);
@@ -250,7 +250,9 @@ export function createRevolut({env, repo, authenticate, fetcher = fetch}) {
       const diagnose=(p_stage,details={})=>repo.rpc('netbud_revolut_diagnostic',{p_intent:intent.id,p_stage,...details});
       try { created = await provider.create(intent, env.APP_ORIGIN, diagnose); }
       catch (error) {
-        await diagnose('create_failed',{p_error_code:['provider_rejected','provider_outcome_uncertain','invalid_provider_reference','invalid_provider_response'].includes(error.code)?error.code:'backend_unavailable'});
+        // A logging failure must not prevent recording the uncertain outcome.
+        // It also must never cause a provider retry.
+        try {await diagnose('create_failed',{p_error_code:['provider_rejected','provider_outcome_uncertain','invalid_provider_reference','invalid_provider_response'].includes(error.code)?error.code:'backend_unavailable'});}catch{/* Preserve original failure; try the state write independently. */}
         await repo.rpc('netbud_revolut', {p_action:error.code === 'provider_rejected' ? 'failed' : 'uncertain', p_data:{intent_id:intent.id}});
         throw error;
       }
