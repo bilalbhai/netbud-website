@@ -1,5 +1,11 @@
 # NetBud Merchant Sandbox integration
 
+## Hosted verification and approved test order — 29 November 2026
+
+The hosted payment HTML/JS now return 200 and match the reviewed artifact. Authentication denies anonymous and fabricated tokens; guests=false. However, both owner payment APIs and the callback still return 404, so an active 26-event Worker, Merchant connectivity and real signature verification are not yet confirmed. The owner needs help locating primary-deployment Cloudflare variable settings; precise steps are in [the hosted test report](REVOLUT_HOSTED_TEST_REPORT.md). Saving flags in a dashboard is not proof that the active deployment uses them.
+
+After explicit owner approval and a fresh target check, the exact locally tested data proposal created one accepted, unpaid **A$39 pickup** fixture, UUID **a40d46d7-c5a1-4db9-8289-2756f9dbaddb**. Two notifications are deliberately expired and unsent; zero products remain active. Real revenue/payments, Sandbox intents/events/transactions remain zero. No checkout or real callback has occurred. The report contains the exact SQL checksum, created records and owner checkout instructions. Prior zero-order and not-hosted statements below are historical and superseded by this current evidence.
+
 ## All 26 webhook subscriptions preserved
 
 The owner confirms the active Sandbox webhook **NetBud Sandbox Payments**, URL `https://netbud-staging.pages.dev/api/revolut/events`, with all 26 available events selected. This is an owner-confirmed account action, not an independently inspected registration. No subscription changes or registration API calls were performed by this implementation.

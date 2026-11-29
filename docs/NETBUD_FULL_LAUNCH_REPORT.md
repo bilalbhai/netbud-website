@@ -1,5 +1,11 @@
 # NetBud full launch execution report
 
+## Hosted payment app check and authorised fixture — 29 November 2026
+
+Staging payment application assets are now available and hash-match the reviewed build, but the payment APIs/webhook return 404 before authentication/signature verification. Merchant connectivity and genuine callbacks remain **BLOCKED**, with Cloudflare primary-environment flag/deployment checks required. Owner authentication remains required; public guest ordering is disabled.
+
+One explicitly approved accepted test-only A$39 pickup order was created: **a40d46d7-c5a1-4db9-8289-2756f9dbaddb**. Read-only verification confirms unpaid item, artwork awaiting, fulfilment pending, two expired unsent notifications, zero active products and zero real or Sandbox payments. No migrations or production resources changed. [Full actual hosted results, approval evidence and checkout instructions](ordering/REVOLUT_HOSTED_TEST_REPORT.md). No payment success or valid provider callback is claimed.
+
 ## Owner's 26-event Sandbox webhook selection retained
 
 The owner confirms the active **NetBud Sandbox Payments** webhook has all 26 subscriptions. No remote webhook configuration was changed. The development handler authenticates every payload, reconciles exact known order/payment/dispute events against canonical Sandbox data, and safely acknowledges unrelated or unknown event types without financial/fulfilment changes. The reference configuration and setup instructions now preserve all 26. Updated code remains undeployed and real signed-provider delivery remains unverified; production payments and public ordering remain disabled. See [current integration evidence](ordering/REVOLUT_INTEGRATION_REPORT.md).
