@@ -25,6 +25,20 @@ test('actual bundled Pages Worker routes Revolut requests with runtime bindings 
   return Response.json(true);
  };
  try{
+  // Immutable deployment hosts are intentionally outside APP_ORIGIN. Their
+  // empty API 404 must not be mistaken for an absent or stale Worker.
+  const unique='https://4c43fd36.netbud-staging.pages.dev';
+  for(const path of ['/api/staging/config','/api/revolut/events','/api/admin/orders']){
+   const response=await worker.fetch(new Request(unique+path),env);
+   assert.equal(response.status,404);assert.equal(await response.text(),'');
+  }
+  const served=await worker.fetch(new Request(unique+'/admin/'),{
+   ...env,ASSETS:{fetch:async()=>new Response('synthetic asset')}
+  });
+  assert.equal(served.status,200);
+  assert.equal(served.headers.get('x-robots-tag'),'noindex, nofollow');
+  assert.equal(served.headers.get('referrer-policy'),'no-referrer');
+  assert.ok(served.headers.get('content-security-policy').includes('https://*.supabase.co'));
   const get=changes=>worker.fetch(new Request(origin+'/api/revolut/events'),{...env,...changes});
   assert.equal((await get({})).status,405);
   assert.equal((await get({REVOLUT_WEBHOOK_APPROVED:'false'})).status,405);

@@ -2,6 +2,8 @@
 
 **Follow-up:** the owner has already saved/redeployed the settings. Do not repeat that instruction without new evidence. [The routing investigation](REVOLUT_404_DIAGNOSIS.md) verifies the exact bundled ZIP, distinguishes live Revolut-gate responses from generic routing, and specifies the current deployment metadata needed to determine the account-side cause. Earlier setup suggestions below are superseded by that investigation.
 
+**Immutable deployment follow-up:** 4c43fd36's empty API 404 is consistent with the intentional APP_ORIGIN hostname restriction and is reproduced in the bundled-Worker test. Both hosts serve the Worker-added admin security headers. The current Direct Upload documentation explicitly supports prebuilt `_worker.js`; lack of support for compiling a `functions` folder does not establish that this Worker was dropped. Actual Functions inventory and binding snapshots remain blocked on account-side evidence. No hosting-method change or deployment is approved or performed.
+
 ## Real hosted results
 
 Target: **netbud-staging**, `https://netbud-staging.pages.dev`, Supabase **pzorzppbxgqespexuers**. Management access reconfirmed the correct healthy project before the approved data transaction. No migrations were rerun.

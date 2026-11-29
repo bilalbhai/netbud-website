@@ -1,5 +1,9 @@
 # NetBud full launch execution report
 
+## Immutable deployment comparison corrected
+
+The owner supplied 4c43fd36's URL. Its empty API 404s match the intentional APP_ORIGIN restriction, not proof that dashboard upload omitted the Worker. Both hosts return NetBud's Worker-added admin security headers. The bundled-Worker test now covers this case and passed. Current Cloudflare Direct Upload docs explicitly allow a prebuilt `_worker.js`, while excluding dashboard compilation of a `functions` folder. Actual deployment/Functions metadata remains inaccessible without owner-provided account evidence; no project, deployment method or safety gate was changed. [Evidence and precise Functions screen requested](ordering/REVOLUT_404_DIAGNOSIS.md).
+
 ## Follow-up: diagnose the active deployment, do not repeat setup
 
 The owner confirms variables and ZIP upload are already complete. New routing fingerprints and execution of the exact bundled Worker rule out a reproduced defect in the reviewed ZIP's API route configuration. The observed live response matches the Revolut disabled-gate path; deployed-code identity and the active binding snapshot are still inaccessible without Cloudflare account metadata. GET callback 404 is not explained by a webhook-only false flag. [Current diagnostic evidence and exact non-secret deployment screens required](ordering/REVOLUT_404_DIAGNOSIS.md). One compiled-artifact regression test passed; application code, security gates and the existing synthetic order remain unchanged. No repeat deployment is requested without new evidence.

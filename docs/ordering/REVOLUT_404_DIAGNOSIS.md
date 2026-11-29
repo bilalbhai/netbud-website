@@ -1,5 +1,38 @@
 # Staging Revolut 404 investigation — 29 November 2026
 
+## Follow-up: immutable hostname and Direct Upload evidence
+
+The owner supplied `https://4c43fd36.netbud-staging.pages.dev` and reports a settings PDF showing the four Text flags correctly configured. The referenced PDF was not available in this task's attached files or found under relevant Cloudflare/NetBud PDF names locally; its contents have not been independently inspected. Treat the saved values as owner-confirmed, not missing setup.
+
+Read-only probes reproduced these actual results:
+
+| Path | Primary staging URL | Immutable 4c43fd36 URL |
+| --- | --- | --- |
+| `/` | 200 | 200; identical body hash |
+| `/admin/` | 200 | 200; identical body hash and Worker-added headers |
+| `/api/staging/config` | 200 JSON | 404 empty body |
+| `/api/admin/orders` | 401 JSON | 404 empty body |
+| `/api/revolut/events` | 404 JSON not_found | 404 empty body |
+| `/api/admin/revolut/status` | 404 JSON not_found | 404 empty body |
+
+**Correction to the earlier comparison:** the integration deliberately rejects API requests whose URL origin differs from APP_ORIGIN before dispatching any API handler. With APP_ORIGIN set to `https://netbud-staging.pages.dev`, empty API 404s on the immutable hostname are expected even when the correct Worker is executing. They do not prove static-only deployment, missing Functions or an alias mismatch. The previous suggested immutable-vs-primary status comparison omitted this guard and is withdrawn.
+
+Both hosts' `/admin/` responses carry the exact CSP string generated in backend/entry.mjs, no-store, X-Robots-Tag noindex/nofollow, Referrer-Policy no-referrer and nosniff. The verified ZIP contains no `_headers` file. These results provide evidence of NetBud-like Worker execution on both hostnames, although they are not an independently downloaded script checksum and cannot prove the latest 26-event implementation or exact deployment identity.
+
+The actual bundled-Worker regression test now reproduces immutable-host empty 404s for config/webhook/admin APIs while serving `/admin/` with the Worker-generated headers. **1 compiled-artifact test passed** with synthetic bindings and mocked network I/O. No runtime application code or Cloudflare configuration was changed.
+
+### Current official documentation distinction
+
+The [Direct Upload documentation, Functions section](https://developers.cloudflare.com/pages/get-started/direct-upload/#functions) says dashboard drag-and-drop cannot compile a `functions` folder, then explicitly says prebuilt `_worker.js` is supported by both Wrangler and dashboard drag-and-drop. The [advanced-mode page](https://developers.cloudflare.com/pages/functions/advanced-mode/) presents Git integration in its deployment instructions. This is not sufficient evidence that dashboard upload dropped this prebuilt Worker. No switch to Git integration, new project or replacement deployment is recommended based on that hypothesis alone.
+
+### Remaining account-side verification — read only
+
+No authorised Cloudflare API/CLI management session is available; no browser safety stop was bypassed. The actual deployment object, Functions inventory, Worker download and binding snapshot cannot be read with the available tools. The primary JSON gate 404 remains unresolved; no payment or provider callback success is claimed.
+
+Required next evidence is **Workers & Pages → netbud-staging → Deployments → deployment 4c43fd36 → View details → Functions**. Capture whether Functions are listed, the deployment environment/status/primary assignment and the live request outcome. Start its log stream, then open the primary and immutable webhook URLs in another tab. Provide only deployment ID, requested hostname/path, method, outcome/status and exceptions; omit request headers, secrets and personal data. If no Functions tab is present, capture the deployment details/tabs instead. [Cloudflare's documented Functions-log screen](https://developers.cloudflare.com/pages/functions/debugging-and-logging/#view-logs-in-the-cloudflare-dashboard).
+
+The owner may attach the referenced settings PDF or provide its local path if it includes deployment-specific evidence; no repeated variable changes are requested. Any actual project/deployment change requires the owner's new approval. Existing test order and all 26 webhook subscriptions remain unchanged.
+
 ## Finding and confidence
 
 The verified ZIP's Worker routes correctly. No code, ZIP-layout or `_routes.json` defect was reproduced. The live response fingerprint specifically matches the Revolut disabled-gate branch, rather than the generic admin handler or a Pages static-file 404. The remaining account-side root cause—effective binding value/scope, active deployment selection, or a different deployed Worker—cannot be conclusively established without deployment metadata/account read access. Do not ask the owner to resave settings or redeploy the same ZIP again until that distinction is resolved.
@@ -59,7 +92,7 @@ Please provide these screens or the equivalent non-secret details, without chang
 2. **The same project → Settings → Variables and Secrets**, including the environment selector and the displayed Text values/types for only ENVIRONMENT, STAGING_ADMIN_APPROVED, REVOLUT_SANDBOX_APPROVED and REVOLUT_WEBHOOK_APPROVED. Crop all unrelated values and do not reveal any encrypted secret. If the deployment details has a bindings snapshot, include those same four non-secret bindings there: a project setting is not proof of the active deployment's snapshot.
 3. If the current deployment's **Functions/Worker** screen offers source viewing/downloading, provide the deployed bundled `_worker.js` or its locally computed SHA-256. Do not send an entire environment export or API token. If no source download is available, send that screen's runtime/function/deployment metadata; the checksum comparison remains explicitly blocked rather than inferred from HTML.
 
-Once the immutable URL is known, probe it directly and compare GET callback behaviour with the primary alias. A 405 on the immutable URL and 404 on the primary alias identifies a deployment/alias mismatch. A matching reviewed Worker hash with 404 isolates effective bindings. If the hash differs, inspect the actual deployed script before changing any gates. These are conditional fixes, not a claim that one has already been proved.
+Do not infer alias/deployment identity from different API statuses across hostnames: the follow-up above documents the APP_ORIGIN guard. Compare deployment metadata and, where available, downloaded script hashes. A reviewed script hash combined with the primary-origin JSON gate 404 would isolate the effective binding check; a different hash requires inspecting that actual script before any deployment change.
 
 ## Preserved state
 
