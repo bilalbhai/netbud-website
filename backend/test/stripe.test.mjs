@@ -45,3 +45,26 @@ test('signed unknown events are harmless and valid completion reconciles canonic
  const ignored=harness();assert.equal((await ignored.handler(await signed(event('payout.paid')),'test-network')).status,200);assert.equal(ignored.count(),0);assert.equal(ignored.actions.length,0);
  const f=harness();assert.equal((await f.handler(await signed(event()),'test-network')).status,200);assert.deepEqual(f.actions,['find','reconcile']);assert.equal(f.count(),3);
 });
+
+test('signed callback canonical read failures identify the operation without leaking provider messages or mutating the ledger',async()=>{
+ for(const stage of ['retrieve_checkout','retrieve_payment_intent','list_refunds']){
+  const actions=[],reads=[];
+  const repo={rpc:async(name,args)=>{if(name==='netbud_rate')return true;actions.push(args.p_action);if(args.p_action==='find')return attempt;throw Error('No mutation permitted');}};
+  const handler=createStripe({env,repo,authenticate:async()=>{throw Error('Not a staff action');},fetcher:async(url,options)=>{
+   reads.push(url);assert.equal(options.method,'GET');
+   const current=url.includes('/checkout/')?'retrieve_checkout':url.includes('/payment_intents/')?'retrieve_payment_intent':'list_refunds';
+   if(current===stage)return Response.json({error:{code:'resource_missing',message:'PRIVATE sk_test_secret customer@example.test',param:'private'}},{status:404,headers:{'request-id':'req_synthetic'}});
+   return Response.json(current==='retrieve_checkout'?session({status:'complete',payment_status:'paid',payment_intent:'pi_synthetic'}):pi());
+  }});
+  const response=await handler(await signed(event()),'test-network'),body=await response.json();
+  assert.equal(response.status,502);assert.deepEqual(body,{error:'stripe_request_rejected',provider_http_status:404,provider_operation:stage,provider_code:'resource_missing',provider_request_id:'req_synthetic'});
+  assert.deepEqual(actions,['find']);assert.equal(reads.length,['retrieve_checkout','retrieve_payment_intent','list_refunds'].indexOf(stage)+1);
+ }
+});
+
+test('provider diagnostics omit unrecognised codes, hostile request IDs and oversized or malformed bodies',async()=>{
+ for(const body of ['not JSON',JSON.stringify({error:{code:'sk_test_PRIVATE',message:'PRIVATE'}}),'X'.repeat(9000)]){
+  const provider=new StripeTest(env,async()=>new Response(body,{status:404,headers:{'request-id':'PRIVATE customer@example.test'}}));
+  await assert.rejects(provider.canonical(attempt),error=>error.providerOperation==='retrieve_checkout'&&error.providerCode===undefined&&error.providerRequestId===undefined&&error.message==='stripe_request_rejected');
+ }
+});

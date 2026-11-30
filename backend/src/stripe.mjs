@@ -17,6 +17,11 @@ export class StripeTest {
   let r;try{r=await this.fetcher(BASE+path,{method:form?'POST':'GET',redirect:'manual',headers:{Authorization:'Bearer '+this.key,'Stripe-Version':STRIPE_API_VERSION,...(form?{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{}),signal:AbortSignal.timeout(10000)});}
   catch(error){const e=Object.assign(new Error('provider_outcome_uncertain'),{status:503,code:'provider_outcome_uncertain',diagnostic:['TimeoutError','AbortError'].includes(error?.name)?'transport_timeout':'transport_error'});throw e;}
   if(!r.ok){const e=Object.assign(new Error('stripe_request_rejected'),{status:502,code:'stripe_request_rejected',providerStatus:r.status,diagnostic:'provider_rejected'});
+   // Staging diagnostics identify the failed operation without copying Stripe's
+   // message, object identifiers, customer details or credentials into responses.
+   e.providerOperation=path==='checkout/sessions'?'create_checkout':path.startsWith('checkout/sessions/')?'retrieve_checkout':path.startsWith('payment_intents/')?'retrieve_payment_intent':path.startsWith('refunds?')?'list_refunds':path.startsWith('charges/')?'retrieve_charge':'retrieve_balance';
+   const requestId=r.headers.get('request-id');if(/^req_[A-Za-z0-9]{1,100}$/.test(requestId||''))e.providerRequestId=requestId;
+   try{const detail=JSON.parse(await boundedBody(r,8192));if(['resource_missing','permission_missing','account_invalid','api_key_expired','invalid_api_key'].includes(detail?.error?.code))e.providerCode=detail.error.code;}catch{}
    // A concurrent/idempotency conflict or intermediary timeout cannot prove
    // that a stable-key request did not already create a Checkout Session.
    // Keep these attempts locked instead of permitting a new reservation.
@@ -124,7 +129,7 @@ export function createStripe({env,repo,authenticate,fetcher=fetch}){
    }
    await repo.rpc('netbud_stripe',{p_action:'bind',p_data:{attempt_id:attempt.id,...created}});
    return reply(201,{test:true,livemode:false,state:'open',checkout_url:created.checkout_url});
-  }catch(error){return reply(error.status||503,{error:error.code||'stripe_unavailable',...(Number.isInteger(error.providerStatus)?{provider_http_status:error.providerStatus}:{})});}
+  }catch(error){return reply(error.status||503,{error:error.code||'stripe_unavailable',...(Number.isInteger(error.providerStatus)?{provider_http_status:error.providerStatus}:{}),...(error.providerOperation?{provider_operation:error.providerOperation}:{}),...(error.providerCode?{provider_code:error.providerCode}:{}),...(error.providerRequestId?{provider_request_id:error.providerRequestId}:{})});}
  };
 }
 async function boundedBody(request,max){const reader=request.body?.getReader();if(!reader)fail(400,'invalid_input');const chunks=[];let n=0;while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>max){await reader.cancel();fail(413,'request_too_large');}chunks.push(value);}const raw=new Uint8Array(n);let at=0;for(const x of chunks){raw.set(x,at);at+=x.length;}return new TextDecoder('utf-8',{fatal:true}).decode(raw);}

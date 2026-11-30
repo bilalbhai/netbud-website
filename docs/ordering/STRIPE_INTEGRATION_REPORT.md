@@ -137,7 +137,23 @@ Official references: [Checkout API](https://docs.stripe.com/api/checkout/session
 
 ## Current launch verification checkpoint
 
-30 November 2026: owner sign-in/MFA is now genuinely available in the controlled NetBud sandbox dashboard. The exact registered endpoint was retrieved and confirmed enabled with the existing 12 Stripe subscriptions. Its Event deliveries tab explicitly reports **No event deliveries found**, and its overview reports total 0. No genuine signed HTTP delivery can yet be claimed. The endpoint was registered after the completed payment event, so registration alone did not deliver that older event.
+### Official CLI resend — subsequent verified result
+
+Installed official Stripe CLI **1.55.15** in ignored `.cache/`, verifying the downloaded Windows ZIP against the official SHA-256 manifest: `ddfd4733b4d9ee8e822b4db2785623d2236c6426fcaa601320d7e9cbc7e877ff`. The owner authorised the official browser pairing. `whoami --format json` confirmed only **NetBud sandbox / acct_1UffRZR4E3M4cf9j / test**. Credentials stay in an ignored local CLI configuration; none were copied into code, reports or public artifacts.
+
+Executed the authorised existing-event resend once through the real CLI (exit 0), targeting `evt_1UhImxR4E3M4cf9jQzvLGJdw` and `we_1UhJ9BR4E3M4cf9j1Jq81Lsn`. No new charge or Checkout Session was created. Stripe's actual Event deliveries page now records delivery failures, including **30 November 2026 02:01:05 UTC** (13:01:05 Sydney), with response **HTTP 502**, `error=stripe_request_rejected`, `provider_http_status=404`.
+
+This proves the genuine callback reached the deployed handler and passed signature verification before failing an authoritative provider read. It does **not** establish successful HTTP delivery/reconciliation. A separate authenticated CLI GET retrieved the exact bound TEST Checkout Session successfully: complete, paid, AUD3900. The saved database session reference matches exactly. The sandbox dashboard's failed-GET request-log search returned no records; account/key-scope mismatch is a possible explanation, not a confirmed diagnosis. The deployed response does not identify which canonical read failed (Session, PaymentIntent or refunds), so no key replacement or account change was performed on an assumption.
+
+Fresh Supabase read remains paid TEST attempt, **one event, one receipt and zero real payments**. No financial mutation or forced success occurred. Successful duplicate acknowledgement through the hosted webhook is still unverified because reconciliation returns 502 first.
+
+Prepared local-only bounded diagnostics: failing operation enum, allowlisted Stripe error code and validated Stripe request ID; never raw provider messages, form values, object IDs or credentials. Regression tests cover each canonical read's 404, no ledger mutation/no creation, malformed and oversized bodies, hostile request IDs and unknown codes. This change requires a new approved staging deployment before it can identify the remaining hosted failure; no diagnostic deployment was performed. Local security/recovery integration checks also ran: **42 passed**, including fresh-engine encrypted recovery, permissions, OTP/session isolation and production-default-off guards. These are local/mock checks, not a hosted recovery rehearsal.
+
+Local diagnostic verification: **33 Stripe tests passed, 0 failed**. Prepared but did not deploy `.cache/netbud-stripe-read-diagnostics.zip`, SHA-256 `ce4eeba0f02b9e47c45da6f479a0e06f9d5f2d0336608f0cbf677432ad8445a1`; all **192 ZIP members** matched their reviewed source hashes. No internal documents, SQL, CLI files, credentials or backups are included. The earlier generic environment diagnostics remain off. Rollback is the previous unchanged staging artifact documented above; no database rollback or financial mutation is needed.
+
+### Earlier pre-CLI checkpoint (superseded by the result above)
+
+30 November 2026: owner sign-in/MFA is now genuinely available in the controlled NetBud sandbox dashboard. The exact registered endpoint was retrieved and confirmed enabled with the existing 12 Stripe subscriptions. Its Event deliveries tab at that time explicitly reported **No event deliveries found**, and its overview reported total 0. The endpoint was registered after the completed payment event, so registration alone did not deliver that older event.
 
 Stripe Workbench advertises `stripe events resend` with positional `event` and `--webhook-endpoint`, but both the run and prefill tools reject the exact documented command as not naming an action on `events`, before execution. The dashboard's Send test events control only offers CLI-generated sample data; it does not provide a resend of this existing payment. The connected Stripe API search exposes no resend operation. This is a concrete delivery-tool blocker, not a new login or missing-key diagnosis. No new event, charge, session or registration was created to work around it.
 
