@@ -137,6 +137,16 @@ Official references: [Checkout API](https://docs.stripe.com/api/checkout/session
 
 ## Current launch verification checkpoint
 
+### Final post-rotation verification — successful
+
+After the owner corrected the current endpoint signing secret, redeployed the same reviewed artifact to **`04e09b12-27a5-4863-b79f-aa3ff389781c`** on `netbud-staging`. Cloudflare reported success and the primary deployment list showed that ID. No other variable or secret was changed by Codex. The owner performed secret expiry/replacement privately; no new secret was read or exposed by Codex.
+
+Official sandbox CLI resent **only** `evt_1UhImxR4E3M4cf9jQzvLGJdw`. Stripe's actual latest delivery **`wc_1UhKgpR4E3M4cf9jGisylO8h`** records **30 November 2026 02:51:39 UTC / 13:51:39 Sydney**, **HTTP 200**, **Delivered / Recovered**, `{"received":true}`. This is **after** the owner-reported rotation and supersedes the preceding 401. Final hosted DB read confirms paid TEST attempt, **exactly one TEST receipt and one event**, **zero real payments**, two preserved Revolut intents. No additional payment, Checkout Session or receipt was created. The old-secret rejection was not separately probed because its value was not retained; owner confirmation plus successful current-signature delivery is the recorded rotation evidence.
+
+Final staging rejection tests again passed: callback GET405, forged signature401, unauthenticated owner checkout401, public intake404 and private source404. Earlier in the same window, 259 backend tests, 101 website checks, 428 growth checks, five-width Stripe UI and 68 analytics browser assertions passed. No implementation changed after those tests; only owner-saved bindings were deployed.
+
+**Production outcome:** existing verified marketing/enquiry website remains live at `netbud.com.au` on commit `2dcb001b8529e4844d4ae79b44d2e64314df7256`. No new production release occurred in this window because no additional backend feature met its release gates. Ordering and real payments remain disabled. Specific remaining blockers: live Stripe identity-document requirement/payout restriction; backend entry/integration and ledger are implemented for staging/TEST only; approved artifact-only production server/domain integration and isolated production secrets/database are incomplete; real OTP/email/bot protection, hosted restoration and tax/trading checks are not verified. The genuine sandbox success is not evidence of production readiness. PR #8 was not merged, backend files were not published to GitHub Pages, and PACES/DNS/email routing were untouched.
+
 ### Post-rotation replay — current blocker
 
 The owner reported completing signing-secret rotation/entry. Redeployed the exact same reviewed artifact as **`ba153e6b-e340-4f61-9700-8c35f8ac7ce4`**; Cloudflare confirmed success. Resent only the existing event once through sandbox CLI. Stripe recorded **30 November 2026 02:45:21 UTC / 13:45:21 Sydney**, response **401 `{"error":"invalid_webhook"}`**. No additional replay or payment creation was attempted after observing this failure.

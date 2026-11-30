@@ -2,6 +2,17 @@
 
 ## Latest outcome — 30 November 2026 Stripe migration
 
+**Final successful post-rotation result:** current-secret staging deployment **`04e09b12-27a5-4863-b79f-aa3ff389781c`** is hosted. Existing Stripe event delivered at **13:51:39 Sydney**, **HTTP200 / Delivered**, `{"received":true}`. Final Supabase counts: **one TEST receipt/event, zero real payments**; existing paid attempt and Revolut history preserved. No new charge. Forged signatures/unauthenticated checkout are401; public intake/private source404. This supersedes the preceding post-rotation401. Owner handled secret expiry/entry; Codex did not reveal or retain the new secret.
+
+| Requested outcome | Verified result |
+| --- | --- |
+| Website deployed | **YES — existing marketing/enquiry release remains live; no new production release in this window** |
+| Customer ordering | **NO — disabled** |
+| Real Stripe payments | **NO — disabled** |
+| Signed webhook verification | **YES — genuine sandbox post-rotation HTTP200 and one-receipt isolation** |
+
+Live ordering/payment blockers remain: Stripe identity document/payout restriction; staging-only backend/TEST ledger needs a reviewed production implementation and artifact-only server/domain deployment; production credentials/database, real OTP/email/bot protection, hosted recovery and legal/tax checks are incomplete. No feature was enabled by weakening guards or copying Sandbox credentials into production. 259 backend/101 website/428 growth checks and five-width Stripe plus68 mocked analytics browser assertions passed during the window. [Final detailed evidence](ordering/STRIPE_INTEGRATION_REPORT.md#final-post-rotation-verification--successful).
+
 **Post-rotation current status:** owner-reported rotated secret was deployed as `ba153e6b-e340-4f61-9700-8c35f8ac7ce4`. Existing-event replay at **13:45:21 Sydney** returned **401 invalid_webhook**. Current Cloudflare secret does not verify the endpoint's current signature; no bypass/repeated charge was attempted. The earlier successful 200 remains valid before-rotation evidence, but final post-rotation verification is now blocked on secure entry of the exact current endpoint signing secret. Ordering/live payments stay disabled.
 
 **Successful corrected-key checkpoint (13:27–13:57 Sydney execution window):** redeployed staging as `868203b1-c763-40e6-a912-c104f51df10b`. The existing Stripe event was genuinely delivered at **13:28:55 Sydney**, HTTP **200**, `{"received":true}`. Canonical reconciliation passed and hosted counts remain exactly one TEST receipt/event, zero real payments. No new charge. **259 backend, 101 website and 428 growth checks passed**, five-width Stripe UI and 68 mocked analytics browser assertions passed. Live read-only smoke passed 31 pages/47 assets/five marketing hashes/HTTPS/www/eight excluded routes. Supabase 46/46 private tables retain RLS and no browser Stripe RPC grant.
