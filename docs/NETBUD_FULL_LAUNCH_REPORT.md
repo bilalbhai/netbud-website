@@ -289,3 +289,15 @@ Rollback: disable new guest intake and outgoing dispatch first; preserve private
 - **EMAIL OTP — BLOCKED**
 - **MANUAL PAYMENT RECORDING — BLOCKED**
 - **GOOGLE ANALYTICS — BLOCKED (privacy correction and real verification; consented loading remains enabled)**
+
+## 30 November 2026 — authorised production execution update
+
+Current production execution evidence supersedes the older infrastructure preparation statements above: [production execution record](ordering/PRODUCTION_EXECUTION_20261130.md).
+
+Created the isolated `netbud-production` Supabase project (`qaydlwohoeumjxbsihcf`) and applied checksum-verified migrations 001–014 plus tested production boundary 021. Hosted verification: 41 private RLS-protected tables, no browser schema/RPC access, no production customers/orders/payments, products and intake inactive. The post-021 security advisor returned only 41 informational default-deny/no-policy notices, no warnings/errors. This does not verify Auth, delivery, uploads or recovery.
+
+Actually deployed the 190-file, diagnostics-off, allowlisted production preview to **https://netbud-production.pages.dev**, deployment `d1a90926-30b7-4367-997b-1d2227f7ad4c`. HTTPS home/shop/contact returned 200, private source/docs and closed admin/checkout returned 404, closed Stripe API returned 503/no-store. Production credentials and owner Auth are not configured. No domain/DNS/email changes or root merge occurred; netbud.com.au retains its existing marketing deployment.
+
+Passed 262 backend tests, 101 form/animation checks and 428 growth checks. These tests do not represent hosted production ordering, live Stripe payment, genuine mail delivery, secure uploads or a hosted recovery rehearsal. Those systems remain disabled and require both further technical implementation/testing and the specific external prerequisites documented in the execution record.
+
+The Supabase browser dashboard requires sign-in, although the database MCP connection works. Owner-controlled dashboard access is needed to verify/disable public registration and prepare the new production staff identity. The authenticated Stripe account still reports past-due identity-document verification and payouts disabled. No real-money test charge or additional Sandbox payment was made.
