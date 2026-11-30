@@ -137,6 +137,12 @@ Official references: [Checkout API](https://docs.stripe.com/api/checkout/session
 
 ## Current launch verification checkpoint
 
+### Post-rotation replay — current blocker
+
+The owner reported completing signing-secret rotation/entry. Redeployed the exact same reviewed artifact as **`ba153e6b-e340-4f61-9700-8c35f8ac7ce4`**; Cloudflare confirmed success. Resent only the existing event once through sandbox CLI. Stripe recorded **30 November 2026 02:45:21 UTC / 13:45:21 Sydney**, response **401 `{"error":"invalid_webhook"}`**. No additional replay or payment creation was attempted after observing this failure.
+
+The previously confirmed 13:28:55 delivery was 200 before rotation. With the same application artifact and payload, the current failure is the signature boundary: Cloudflare's active signing-secret value does not verify Stripe's current signed callback. Its format is accepted (otherwise the handler returns a configuration error). This does not prove whether an old value, a different endpoint's secret or a mistyped value was saved. Do not guess or weaken signature checks. The smallest correction is owner-controlled entry of this exact sandbox endpoint's **current** signing secret into only encrypted staging `STRIPE_WEBHOOK_SECRET`, followed by the same artifact redeploy and existing-event replay. No API-key change or further rotation is required to fix a copy mismatch. Current post-rotation signed delivery is **NOT verified**; the earlier successful delivery remains historical evidence.
+
 ### Corrected-key successful hosted reconciliation — 30-minute execution window
 
 Window started **30 November 2026 13:27:20 Sydney**, deadline **13:57:20**. The owner confirmed correcting the encrypted staging API key. Redeployed the same reviewed 192-file artifact to **`868203b1-c763-40e6-a912-c104f51df10b`**, without changing other settings or credentials. Cloudflare confirmed success. Resent only the existing event through the official sandbox CLI.
