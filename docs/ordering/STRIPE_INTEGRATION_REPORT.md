@@ -2,6 +2,30 @@
 
 Stripe is NetBud's sole active payment provider in the new development build. **One genuine A$39 Stripe TEST payment succeeded. Production payments remain disabled.**
 
+## Staging deployment completed — 30 November 2026
+
+After the owner completed Cloudflare sign-in and MFA, the reviewed 192-file ZIP from commit `5367828` was uploaded and deployed once through the existing `netbud-staging` dashboard. Cloudflare reported success at **12:11PM, November 30, 2026**. Deployment: `aee150a3-f803-40b6-8b06-928d9b034678`; URL: `https://aee150a3.netbud-staging.pages.dev`. Primary URL: `https://netbud-staging.pages.dev`. The prior deployment was `e8671c46-2280-41be-b6ae-be8daedf28ab`. Cloudflare lists 190 static assets plus the bundled Worker/routing configuration, matching the reviewed 192 files. The unique hostname's API remains deliberately excluded by `APP_ORIGIN`; use the primary hostname for API checks.
+
+The saved Production environment **of the staging project** now has `PAYMENT_PROVIDER=stripe`, `STRIPE_TEST_APPROVED=true`, `STRIPE_WEBHOOK_APPROVED=false`, `STRIPE_LIVE_APPROVED=false`. Public guest ordering remains false, `PAYMENTS_MODE=disabled`, and existing mail/upload/scheduler gates remain false. All existing secrets and variables were preserved. No changes to `netbud.com.au`, DNS, Supabase or Revolut subscriptions were made during deployment.
+
+Actual hosted verification:
+
+| Request | Result |
+| --- | --- |
+| `/admin/payments/`, `/payment/success/`, `/payment/cancel/` | HTTP 200, Stripe pages |
+| `/admin/payments.js` | HTTP 200; exact SHA-256 matches uploaded file: `96854579f56835c5ff42e7f4ed790fe741803bdf603e6bedc743d21cd3eedfe1` |
+| `GET /api/stripe/events` | HTTP 405, `method_not_allowed`, `X-NetBud-Payment-Version: stripe-test-20261130` |
+| Unauthenticated `POST /api/admin/stripe/status` and `/checkout` | HTTP 401, `authentication_required`, same Stripe runtime version |
+| `POST /api/stripe/events` with an invalid synthetic signature | HTTP 404, `stripe_webhook_disabled`, correctly closed until secrets are installed |
+| `/api/revolut/events` | HTTP 410, `payment_provider_retired` |
+| `/backend/review/019_stripe_test.sql`, `/_worker.js` | HTTP 404, private source inaccessible |
+
+Created and confirmed exactly one Stripe **TEST** snapshot webhook endpoint: `we_1UhJ9BR4E3M4cf9j1Jq81Lsn`, URL `https://netbud-staging.pages.dev/api/stripe/events`, API version `2026-11-18.endive`, 12 lifecycle events listed below, `livemode=false`. Its signing secret was issued but was not printed, committed, or put in chat. No new payment or refund was created.
+
+**Signed webhook verification is still BLOCKED:** direct inspection of the Cloudflare configuration confirms both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are absent. Stripe connector authorisation does not supply a server runtime key. The owner must enter the sandbox restricted key and this endpoint's signing secret directly into Cloudflare's encrypted Secret fields; never send them in chat. Keep the webhook flag false until both are saved, then activate it and redeploy the same reviewed artifact before resending the existing completion event. No duplicate test payment is needed.
+
+Post-deployment read-only database check: existing Stripe attempt remains paid, exactly one test event/receipt, two historical Revolut intents, zero real payments and zero received revenue. Genuine signed delivery and authenticated Worker-to-Stripe reads remain unverified; the earlier successful test used the authorised Stripe connector.
+
 ## Actual hosted results
 
 - Connected isolated `NetBud sandbox`, account `acct_1UffRZR4E3M4cf9j`, `livemode=false`; authenticated balance, Checkout, PaymentIntent, event and refund reads succeeded.
@@ -12,9 +36,9 @@ Stripe is NetBud's sole active payment provider in the new development build. **
 - Canonical Stripe reads confirm session `complete`, payment status `paid`, currency `aud`, total `3900`, `livemode=false`; PaymentIntent `pi_3UhImYR4E3M4cf9j17Kmsuta` is `succeeded`, amount received `3900`, with matching NetBud metadata. Complete refund list: zero.
 - Stripe generated genuine completion event `evt_1UhImxR4E3M4cf9jQzvLGJdw`.
 - Controlled staging reconciliation used the authenticated Stripe API results and that genuine event. First call recorded success; replay returned `duplicate:true`. Hosted database has one Stripe attempt, one event and one immutable test receipt.
-- **This was connector-orchestrated reconciliation, not a delivered/signed webhook.** No Stripe webhook endpoint is registered in this sandbox. Signature verification is tested locally only.
+- **This was connector-orchestrated reconciliation, not a delivered/signed webhook.** The subsequently registered TEST endpoint is documented above; genuine delivery is not yet verified. Signature verification is tested locally only.
 - Real payments: zero. Received business revenue: zero. Fulfilment: pending. Both historical Revolut intents remain present.
-- Actual Stripe return navigation reached `/payment/success/`, which returns 404 on the old staging build. New success/cancellation pages exist in the prepared replacement artifact, but are not deployed.
+- Initial Stripe return navigation reached `/payment/success/`, which returned 404 on the old staging build. The deployed replacement now serves both success/cancellation pages with HTTP 200.
 
 ## Approved staging database changes
 
@@ -52,7 +76,7 @@ Hosted checks: all three Stripe tables have RLS; neither `anon` nor `authenticat
 | Native Cloudflare workerd | Passed native bound fetch, one synthetic create, AUD39, real runtime URL validation and canonical retrieval. Upstream mocked; no external request. |
 | Real Stripe TEST hosted Checkout | Decline and subsequent success on the same session verified through actual UI and authenticated Stripe API. |
 | Real Supabase permissions / reconciliation / duplicate isolation | Passed, as described above. |
-| Genuine Stripe signed HTTP delivery to Cloudflare | **BLOCKED / not tested**. New Worker and secrets are not installed. |
+| Genuine Stripe signed HTTP delivery to Cloudflare | **BLOCKED / not tested**. Worker is deployed; both encrypted Stripe secrets remain absent. |
 | Live payment / production ordering | **Disabled / not tested**. No real charge made. |
 
 The initial full run exposed four loopback permission failures and two obsolete assertions (retired Revolut diagnostics and analytics gates after the marketing merge). Tests were corrected to reflect the actual safe configuration; the complete rerun passed. No production analytics flags were enabled to satisfy a test.
@@ -77,7 +101,7 @@ Worker SHA-256: `b58cce2d99f58510441ac20bb062e61e424bb156c8badadb4d35364fbc56cec
 
 Every ZIP member was compared with the allowlist and its SHA-256; 192 files matched. Only the contents of `public/` are inside the ZIP. This artifact is a fallback, not a request to upload before server credentials and gates are ready.
 
-No Cloudflare token, cached Wrangler login or authorised Cloudflare connector is available. Stripe OAuth access does not provide a server API key for the Worker. **No new staging deployment or production release was performed.**
+No Cloudflare API token or cached Wrangler login was needed: the owner-authenticated dashboard was used for the staging deployment above. Stripe OAuth access does not provide a server API key for the Worker. **No production release was performed.**
 
 Required staging configuration, using Cloudflare's existing server-side secret store:
 
@@ -93,7 +117,7 @@ Required staging configuration, using Cloudflare's existing server-side secret s
 
 Retain existing Supabase Auth/server secrets, `ENVIRONMENT=staging`, HTTPS `APP_ORIGIN`, admin approval and rate-limit HMAC. Keep public guest ordering, real payments, mail, uploads and scheduler disabled. Do not upload `wrangler.json` or automatically apply its default false variables over the configured account.
 
-After staging deployment, register one Stripe TEST **snapshot** endpoint at `https://netbud-staging.pages.dev/api/stripe/events` using version `2026-11-18.endive` and these events:
+The registered Stripe TEST **snapshot** endpoint at `https://netbud-staging.pages.dev/api/stripe/events` uses version `2026-11-18.endive` and these events:
 
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.processing`, `payment_intent.canceled`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`.
 
