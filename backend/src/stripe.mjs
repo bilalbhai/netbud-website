@@ -26,7 +26,7 @@ export class StripeTest {
   try{return await r.json();}catch{throw Object.assign(new Error('invalid_provider_response'),{code:'invalid_provider_response',status:502,providerStatus:r.status,diagnostic:'invalid_provider_response'});}
  }
  async create(attempt,origin){
-  const form=new URLSearchParams({mode:'payment',ui_mode:'hosted_page','allowed_payment_method_types[0]':'card',success_url:origin+'/payment/success/',cancel_url:origin+'/payment/cancel/',client_reference_id:attempt.id,
+  const form=new URLSearchParams({mode:'payment',ui_mode:'hosted_page',integration_identifier:'netbud_hosted_bnacyqsm','allowed_payment_method_types[0]':'card',success_url:origin+'/payment/success/',cancel_url:origin+'/payment/cancel/',client_reference_id:attempt.id,
    'line_items[0][price_data][currency]':'aud','line_items[0][price_data][unit_amount]':String(attempt.amount_cents),'line_items[0][price_data][product_data][name]':'NetBud accepted order payment','line_items[0][quantity]':'1',
    'metadata[netbud_payment_attempt]':attempt.id,'metadata[netbud_order]':attempt.order_id,'payment_intent_data[metadata][netbud_payment_attempt]':attempt.id,'payment_intent_data[metadata][netbud_order]':attempt.order_id,
    'automatic_tax[enabled]':'true','line_items[0][price_data][tax_behavior]':'inclusive','adaptive_pricing[enabled]':'false'});

@@ -31,6 +31,7 @@ Hosted checks: all three Stripe tables have RLS; neither `anon` nor `authenticat
 ## Implementation
 
 - Stripe-hosted Checkout only; fixed API origin, pinned API version `2026-11-18.endive`, native Workers fetch binding, manual redirect handling, bounded requests/timeouts and sanitised errors.
+- Follow-up review against the installed Stripe best-practices skill added a stable `integration_identifier` with an eight-letter random suffix for future sessions. The existing completed test session was not recreated or changed. Nine affected tests and native workerd passed again.
 - Prices, shipping, accepted quote deposits and outstanding balances derive from trusted database records. Browser amounts are rejected. Test funds never enter real revenue or enable production.
 - Order row locking, request-key/hash checks, active-session reuse and stable Stripe idempotency keys prevent duplicate creation. Ambiguous outcomes stay locked. No automatic payment retry.
 - Owner recent TOTP MFA and live-session checks; customer path requires the existing verified email session and CSRF. Guest ordering remains disabled.
@@ -70,9 +71,9 @@ The prepared artifact has **192 allowlisted files**, including `_worker.js`, `_r
 
 Verified ZIP: `C:\Users\mdbil\Documents\ChatGPT\My Own Website\.cache\netbud-stripe-staging-20261130.zip`.
 
-ZIP SHA-256: `5a36599226be05e7c580f9357f6da08110ca9043260f3f9d9c39a93c9ca2ae54`.
+ZIP SHA-256: `bc0bdc2653becedaa54f3dcdd569a25416e6e6eae747707733dd6d5a1f657586`.
 
-Worker SHA-256: `854dc5284359457cabe9fe9198408d4bf8779cb204eadf3c619729733b9e7d5d`.
+Worker SHA-256: `b58cce2d99f58510441ac20bb062e61e424bb156c8badadb4d35364fbc56cec9`.
 
 Every ZIP member was compared with the allowlist and its SHA-256; 192 files matched. Only the contents of `public/` are inside the ZIP. This artifact is a fallback, not a request to upload before server credentials and gates are ready.
 
@@ -86,7 +87,7 @@ Required staging configuration, using Cloudflare's existing server-side secret s
 | `STRIPE_TEST_APPROVED` | Text `true`, staging only |
 | `STRIPE_WEBHOOK_APPROVED` | Text `true` after endpoint secret is installed |
 | `STRIPE_LIVE_APPROVED` | Text `false` |
-| `STRIPE_SECRET_KEY` | Encrypted **NetBud sandbox** secret/restricted TEST key; never a live key |
+| `STRIPE_SECRET_KEY` | Encrypted **NetBud sandbox** restricted TEST key preferred (`rk_test_`), scoped to required Checkout creation and canonical payment/refund reads; never a live key |
 | `STRIPE_WEBHOOK_SECRET` | Encrypted signing secret for the exact TEST endpoint |
 | `STRIPE_WEBHOOK_PREVIOUS_SECRET` / `STRIPE_WEBHOOK_PREVIOUS_UNTIL` | Optional bounded rotation only |
 
