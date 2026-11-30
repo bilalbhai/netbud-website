@@ -137,6 +137,25 @@ Official references: [Checkout API](https://docs.stripe.com/api/checkout/session
 
 ## Current launch verification checkpoint
 
+### Corrected-key successful hosted reconciliation — 30-minute execution window
+
+Window started **30 November 2026 13:27:20 Sydney**, deadline **13:57:20**. The owner confirmed correcting the encrypted staging API key. Redeployed the same reviewed 192-file artifact to **`868203b1-c763-40e6-a912-c104f51df10b`**, without changing other settings or credentials. Cloudflare confirmed success. Resent only the existing event through the official sandbox CLI.
+
+**Genuine signed HTTP delivery and canonical reconciliation passed:** Stripe's destination records **30 November 2026 02:28:55 UTC / 13:28:55 Sydney**, HTTP **200**, **Delivered / Recovered**, response `{"received":true}` for `evt_1UhImxR4E3M4cf9jQzvLGJdw`. This replaces the earlier 404 failure. Fresh hosted DB read: the existing attempt remains paid, exactly **one TEST event and one TEST receipt**, **zero real payments**, two preserved Revolut intents. The callback did not create another receipt or charge. The previous signing secret is still in use for this checkpoint; post-rotation final verification remains pending.
+
+Executed in this window:
+
+- **259 backend tests passed, zero failures**, including ledger, OTP/isolation, authentication, artefact/private-source and encrypted fresh-engine recovery checks. The initial restricted run had four loopback permission errors (255/259 passed); the full authorised rerun passed 259/259. No security check was disabled to satisfy it.
+- **101 website checks** and **428 growth checks** passed.
+- Stripe owner/guest/return-page browser regressions passed at **375, 430, 768, 1024 and 1440px**, with external requests blocked. Analytics browser tests passed **68 assertions** at those widths using mocked Google/FormSubmit/API calls. Initial browser invocation lacked its module path; reruns used the bundled Playwright runtime and passed.
+- Actual production read-only check: **31 pages, 47 assets, five exact marketing candidate hashes**, HTTPS/www and **eight excluded private/ordering routes** passed; zero enquiries sent. Existing production commit remains `2dcb001b8529e4844d4ae79b44d2e64314df7256`; no new production release is claimed.
+- Actual corrected-key staging rejection tests: webhook GET405, invalid signature401, same-origin unauthenticated checkout401, public ordering404, private source404.
+- Actual Supabase permissions: **46/46 private tables RLS-enabled**, anon/authenticated lack private-schema usage and Stripe RPC execute; service_role retains execute. Security advisor reports 46 expected INFO deny-default/no-policy notices and one existing leaked-password protection WARN ([provider guidance](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)); no grants were loosened.
+
+Remaining release gates are factual, not a flags-only deployment task: live Stripe read still reports `requirements.past_due`, identity-document due and payouts disabled; current backend entry/integration and Stripe ledger explicitly support staging/TEST only; production backend hosting, live ledger/credentials, real email OTP/bot protection, hosted recovery and tax checks are not verified. Public ordering/live payments remain off. The existing working marketing/enquiry website remains deployed, with no safe new public feature pending publication. No wholesale PR merge was attempted.
+
+**Signing-secret rotation is not yet completed.** Official connector search exposed no supported rotation operation. The sandbox dashboard's existing endpoint **Roll secret** dialog is prepared without confirming it or revealing a new secret. Browser credential-change rules require owner-controlled confirmation and secure entry of the new value into encrypted staging `STRIPE_WEBHOOK_SECRET`. Once saved, redeploy this same artifact and resend the same event; no replacement charge or endpoint is necessary. Expire the exposed old secret immediately for staging, keep subscriptions unchanged and do not copy the exposed secret into previous-secret configuration. No new credential belongs in chat, logs or GitHub.
+
 ### Confirmed credential root cause — diagnostic deployment
 
 Owner-approved `6126e16` was deployed to **netbud-staging only** as **`1acf4ce0-52b7-42fb-82ba-565055261a4f`**, Cloudflare status success, **30 November 2026 13:14 Sydney**. Upload contained 192 reviewed files (190 static assets plus Worker/routing). No environment variable or secret was changed. Preceding successful deployment available for rollback: `23cdd976-96c1-4888-a204-e7fd511293fe`. First unsubmitted file selection was empty due to native path handling; it was cleared before any deployment, then the verified ZIP uploaded correctly using a forward-slash absolute path. Save/deploy was submitted once after 192/192 files completed.
