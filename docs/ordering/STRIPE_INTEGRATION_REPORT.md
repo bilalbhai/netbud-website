@@ -137,6 +137,24 @@ Official references: [Checkout API](https://docs.stripe.com/api/checkout/session
 
 ## Current launch verification checkpoint
 
+### Confirmed credential root cause — diagnostic deployment
+
+Owner-approved `6126e16` was deployed to **netbud-staging only** as **`1acf4ce0-52b7-42fb-82ba-565055261a4f`**, Cloudflare status success, **30 November 2026 13:14 Sydney**. Upload contained 192 reviewed files (190 static assets plus Worker/routing). No environment variable or secret was changed. Preceding successful deployment available for rollback: `23cdd976-96c1-4888-a204-e7fd511293fe`. First unsubmitted file selection was empty due to native path handling; it was cleared before any deployment, then the verified ZIP uploaded correctly using a forward-slash absolute path. Save/deploy was submitted once after 192/192 files completed.
+
+Resent the same genuine event once with the authorised sandbox CLI. Stripe recorded the callback at **02:15:33 UTC / 13:15:33 Sydney**. Sanitised deployed response:
+
+```json
+{"error":"stripe_request_rejected","provider_http_status":404,"provider_operation":"retrieve_checkout","provider_code":"resource_missing","provider_request_id":"req_T593r8okjszQIB"}
+```
+
+Exact failing operation: `GET https://api.stripe.com/v1/checkout/sessions/cs_test_a0hIOEwjWDXD06hCrMbayecBtB7MbMThGyIbzx8XDNBjO9n93ROdSE1MEc`.
+
+**Confirmed root cause, no longer a hypothesis:** request `req_T593r8okjszQIB` does not exist in NetBud sandbox `acct_1UffRZR4E3M4cf9j`, but its exact request log was retrieved read-only under NetBud shared test mode **`acct_1Uh6iOJKlTLBGseb`**. That log shows HTTP 404 `resource_missing`, `invalid_request_error`, and "No such checkout.session" for the bound session. Cloudflare is therefore using a valid TEST credential for the wrong Stripe account/environment. The separate sandbox CLI can retrieve the session successfully. The webhook signing secret is correct: its genuine signature passed before this provider read failed.
+
+**Smallest correction:** replace only encrypted Cloudflare staging `STRIPE_SECRET_KEY` with a key belonging to **NetBud sandbox / acct_1UffRZR4E3M4cf9j**, then redeploy the same verified artifact to load the new secret and resend the existing event. Keep `STRIPE_WEBHOOK_SECRET`, subscriptions, all database records and production flags unchanged. Do not add a Stripe-Account header to try to make a different account's key work. Owner-controlled credential entry is required; no key was revealed, copied or changed by this investigation.
+
+Post-deployment actual HTTP checks passed: callback GET 405; bad signature POST 401; same-origin unauthenticated checkout POST 401; private source 404. Fresh DB reads: paid attempt, one event, one TEST receipt, zero real payments, two preserved Revolut intents. Successful webhook reconciliation remains blocked until the credential correction. No additional charge, financial write, Supabase change, production deployment or PACES change occurred.
+
 ### Official CLI resend — subsequent verified result
 
 Installed official Stripe CLI **1.55.15** in ignored `.cache/`, verifying the downloaded Windows ZIP against the official SHA-256 manifest: `ddfd4733b4d9ee8e822b4db2785623d2236c6426fcaa601320d7e9cbc7e877ff`. The owner authorised the official browser pairing. `whoami --format json` confirmed only **NetBud sandbox / acct_1UffRZR4E3M4cf9j / test**. Credentials stay in an ignored local CLI configuration; none were copied into code, reports or public artifacts.
