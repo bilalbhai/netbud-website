@@ -1,6 +1,6 @@
 import {ApiError,fail,keys,uuid,validateOrder,digest,networkKey} from './core.mjs';
 // Fetch-compatible core for a future Pages Function. No production route is installed in Phase B.
-export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,log=()=>{}}) {
+export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,log=()=>{}}) {
   return async function handle(request,networkIdentity) {
     const requestId=crypto.randomUUID();
     const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Request-ID':requestId,'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
@@ -34,7 +34,7 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
       if(path==='/api/test/orders'&&request.method==='POST') {
         const input=validateOrder(await body(),allowEmail), id=uuid(request.headers.get('idempotency-key'));
         const result=await repo.rpc('netbud_create',{p_body:input,p_key:id,p_hash:await digest(JSON.stringify(input))});
-        return reply(result.replayed?200:201,{...result,test_only:true,email_delivery:'mock_pending'});
+        return reply(result.replayed?200:201,{...result,test_only:testOnly,email_delivery:testOnly?'mock_pending':'queued'});
       }
       const match=/^\/api\/staff\/orders\/([^/]+)(\/artwork)?$/.exec(path);
       if(match) {

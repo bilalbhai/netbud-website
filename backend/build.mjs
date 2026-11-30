@@ -8,21 +8,25 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const top=new Set(['about','cart','contact','css','custom-websites','free-preview','how-it-works','images','js','portfolio','previews','pricing','privacy','product','services','shop','terms','thank-you']);
 const ext=new Set(['.html','.css','.js','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.mp4','.webm']);
 const sha=v=>createHash('sha256').update(v).digest('hex');
-export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'),{diagnostics=false}={}){
+export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'),{diagnostics=false,environment='staging'}={}){
+ if(!['staging','production'].includes(environment)||environment==='production'&&diagnostics)throw Error('Invalid release environment');
  const diagnosticBuildId=diagnostics?'netbud-staging-diag-'+randomUUID():null;
  const target=path.resolve(output);if(!target.startsWith(path.join(root,'.cache')+path.sep))throw Error('Build output must stay in workspace .cache');
  // Fresh directory only: never recursively delete an arbitrary caller-supplied path.
  await mkdir(target,{recursive:true});const publicDir=path.join(target,'public');
  try{if((await readdir(publicDir)).length)throw Error('Use a fresh build output directory');}catch(e){if(e.code!=='ENOENT')throw e;}
  await mkdir(publicDir,{recursive:true});const manifest=[];
- const files=execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
+ // Production starts from the latest reviewed marketing tree, never an older stacked backend branch.
+ const marketingCommit=environment==='production'?execFileSync('git',['rev-parse','--verify','origin/main^{commit}'],{cwd:root,encoding:'utf8'}).trim():null;
+ const files=execFileSync('git',marketingCommit?['ls-tree','-r','--name-only','-z',marketingCommit]:['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
  for(const name of files){
   if(!((!name.includes('/')&&name.endsWith('.html'))||name==='robots.txt'||name==='sitemap.xml'||(top.has(name.split('/')[0])&&ext.has(path.extname(name).toLowerCase()))))continue;
   if(name.split('/').some(p=>p.startsWith('.')||/^(node_modules|backend|docs|private-backups|tmp)$/i.test(p)))continue;
-  const source=path.join(root,name);if(!(await lstat(source)).isFile())throw Error('Non-file asset rejected');
-  const bytes=await readFile(source);await mkdir(path.dirname(path.join(publicDir,name)),{recursive:true});await copyFile(source,path.join(publicDir,name));manifest.push({path:name,sha256:sha(bytes),unchanged:true});
+  const source=path.join(root,name);if(!marketingCommit&&!(await lstat(source)).isFile())throw Error('Non-file asset rejected');
+  const bytes=marketingCommit?execFileSync('git',['show',marketingCommit+':'+name],{cwd:root,maxBuffer:50000000}):await readFile(source);await mkdir(path.dirname(path.join(publicDir,name)),{recursive:true});await writeFile(path.join(publicDir,name),bytes);manifest.push({path:name,sha256:sha(bytes),unchanged:true});
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
+ if(environment==='production'){delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];}
  const transform=(text,destination)=>{
   if(destination.endsWith('.html')){
    text=text.replace('Synthetic local workspace only. No actual MFA login, real mail, payment gateway or live carrier connection. All figures come from the local test database.','Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.');
@@ -42,6 +46,11 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    text=text.replaceAll('No email sent or payment gateway used.','Notification delivery is tracked separately. No payment gateway is used.');
    text=text.replaceAll('Recorded locally: ','Recorded in staging: ').replaceAll('Synthetic local session','Staff session');
   }
+  if(environment==='production'){
+   text=text.replaceAll('/api/staging/config','/api/config').replaceAll('Recorded in staging: ','Recorded: ');
+   text=text.replaceAll('Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.','NetBud staff workspace. Access is restricted to authorised staff.');
+   text=text.replaceAll('Isolated staging only. Use synthetic details and owner-approved test addresses. No payment is taken. Real email tests require separate owner approval.','Guest checkout. Payment and order confirmation are recorded separately.');
+  }
   return text;
  };
  for(const [dest,source] of Object.entries(appFiles)){const data=transform(await readFile(new URL('./public/'+source,import.meta.url),'utf8'),dest);await mkdir(path.dirname(path.join(publicDir,dest)),{recursive:true});await writeFile(path.join(publicDir,dest),data);manifest.push({path:dest,sha256:sha(data),application:true});}
@@ -50,7 +59,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');
  await writeFile(path.join(publicDir,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/admin/*','/track/*','/checkout/*','/payment/*','/_worker.js','/backend/*','/docs/*'],exclude:[]}));
  for(const name of ['_worker.js','_routes.json'])manifest.push({path:name,sha256:sha(await readFile(path.join(publicDir,name))),application:true});
- await writeFile(path.join(target,'manifest.json'),JSON.stringify({environment:'staging',source:'bilalbhai/netbud-website',diagnosticBuildId,files:manifest,serverModules:Object.keys(result.metafile.inputs)},null,2));
+ await writeFile(path.join(target,'manifest.json'),JSON.stringify({environment,source:'bilalbhai/netbud-website',marketingCommit,diagnosticBuildId,files:manifest,serverModules:Object.keys(result.metafile.inputs)},null,2));
  return {target,publicDir,assets:manifest.length,manifest,diagnosticBuildId};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))console.log(JSON.stringify(await buildStaging(process.argv[2]),(k,v)=>k==='manifest'?undefined:v));

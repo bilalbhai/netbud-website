@@ -53,13 +53,14 @@ export class MockLaunchSender {
  async send(mail,dedupe){this.messages.set(dedupe,{...mail});return {outcome:'accepted',id:'mock-'+dedupe};}
 }
 export class ResendSender {
- constructor({enabled=false,domainVerified=false,ownerApproved=false,apiKey,allowedRecipients=[],fetcher=fetch}){
+ constructor({enabled=false,domainVerified=false,ownerApproved=false,apiKey,allowedRecipients=[],publicRecipients=false,fetcher=fetch}){
   // Workers' native fetch is receiver-sensitive. An instance-method invocation
   // must retain the global receiver, just like the Merchant transport.
-  this.real=true;this.enabled=enabled&&domainVerified&&ownerApproved;this.apiKey=apiKey;this.allow=new Set(allowedRecipients);this.fetcher=fetcher.bind(globalThis);
+  this.real=true;this.enabled=enabled&&domainVerified&&ownerApproved;this.apiKey=apiKey;this.allow=new Set(allowedRecipients);this.publicRecipients=publicRecipients;this.fetcher=fetcher.bind(globalThis);
  }
  async send(mail,dedupe){
-  if(!this.enabled||!this.apiKey||!this.allow.has(mail.to))throw Error('Real sending not authorised');
+  const publicRecipient=this.publicRecipients&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(mail.to||'')&&!mail.to.endsWith('.test');
+  if(!this.enabled||!this.apiKey||(!this.allow.has(mail.to)&&!publicRecipient))throw Error('Real sending not authorised');
   if(/[\r\n]/.test(mail.to+mail.subject)||!dedupe||dedupe.length>200)throw Error('Invalid message');
   let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
   // Never forward a server credential/mail body to a redirect destination or

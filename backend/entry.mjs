@@ -1,5 +1,6 @@
 import {createIntegration,runOperations} from './src/integration.mjs';
 import {annotateStagingDiagnostic} from './src/staging-diagnostics.mjs';
+import {runtime} from './src/environment.mjs';
 const blocked=/^\/(backend|docs|scripts|test|tests|node_modules|private-backups|_worker|\.git|\.env|\.cache|tmp|output)(\/|\.|$)/i;
 const app=/^\/(checkout|track|admin|payment)(\/|$)/;
 export default {
@@ -8,7 +9,8 @@ export default {
   try{
    if(u.pathname.startsWith('/api/'))return await annotateStagingDiagnostic(request,env,
     await createIntegration(env)(request,request.headers.get('CF-Connecting-IP')));
-   if(app.test(u.pathname)&&(env.ENVIRONMENT!=='staging'||env.STAGING_ADMIN_APPROVED!=='true'))return new Response(null,{status:404});
+   const appEnabled=env.ENVIRONMENT==='staging'?env.STAGING_ADMIN_APPROVED==='true':Boolean(runtime(env));
+   if(app.test(u.pathname)&&!appEnabled)return new Response(null,{status:404});
    const response=await env.ASSETS.fetch(request);
    if(!app.test(u.pathname))return response;
    const r=new Response(response.body,response);r.headers.set('Cache-Control','no-store');r.headers.set('X-Robots-Tag','noindex, nofollow');r.headers.set('Referrer-Policy','no-referrer');r.headers.set('X-Content-Type-Options','nosniff');
