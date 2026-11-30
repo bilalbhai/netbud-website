@@ -1,5 +1,11 @@
 # NetBud full launch execution report
 
+## Latest outcome — 30 November 2026 Stripe migration
+
+The owner replaced Revolut with Stripe. One genuine **A$39 Stripe TEST Checkout payment succeeded**, following a verified insufficient-funds decline on the same session. Canonical Stripe Session/PaymentIntent reads and a genuine completion event were reconciled through the approved staging TEST ledger; duplicate replay was ignored. One receipt, zero real revenue, pending fulfilment. Historical Revolut records remain, and new Revolut reservations are database-blocked.
+
+Approved Stripe migrations 019 and 020 were applied once to `netbud-staging` with verified checksums, private RLS and service-only grants. **257 backend tests, 101 website checks, 428 growth checks, five-width Stripe browser tests and 68 analytics browser assertions passed.** Genuine signed webhook delivery and new Cloudflare deployment remain blocked by missing authorised deployment access/server-side Stripe test credentials. Live payments and public ordering stay disabled; production marketing is unchanged. [Exact results, configuration, remaining gates and rollback](ordering/STRIPE_INTEGRATION_REPORT.md). Earlier Revolut continuation instructions below are historical and must not be executed.
+
 ## Latest outcome — 29 November 2026 production marketing release
 
 The owner authorised release of the verified public website while unverified features remain disabled. Marketing-only PR [#9](https://github.com/bilalbhai/netbud-website/pull/9) was merged and successfully deployed as `2dcb001b8529e4844d4ae79b44d2e64314df7256` to https://netbud.com.au. PR #8 remains unmerged; no backend, Sandbox credential or ordering/payment feature was included in production.

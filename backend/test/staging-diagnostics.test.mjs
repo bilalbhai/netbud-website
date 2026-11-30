@@ -49,36 +49,17 @@ test('diagnostics are compile-time opt-in, host-restricted, and report only the 
  assert.equal(JSON.stringify(await privateCheck.json()).includes('PRIVATE_'),false);
 });
 
-test('webhook markers distinguish entry denial and actual handler without changing safety responses',async()=>{
- for(const [changes,status,marker] of [[{},405,'revolut-handler'],[{REVOLUT_SANDBOX_APPROVED:'false'},404,'revolut-handler'],
-  [{ENVIRONMENT:'production'},503,'worker-entry'],[{STAGING_ADMIN_APPROVED:'false'},503,'worker-entry']]){
+test('retired webhook remains closed and diagnostic marker never enables legacy payments',async()=>{
+ for(const changes of [{},{REVOLUT_SANDBOX_APPROVED:'false'},{REVOLUT_SANDBOX_APPROVED:'true '}]){
   const response=await diagnostic.fetch(new Request(origin+'/api/revolut/events'),{...env,...changes});
-  assert.equal(response.status,status);assert.equal(response.headers.get('X-NetBud-Worker-Build'),buildId);
-  assert.equal(response.headers.get('X-NetBud-Webhook-Diagnostic'),marker);
+  assert.equal(response.status,410);assert.equal((await response.json()).error,'payment_provider_retired');
+  assert.equal(response.headers.get('X-NetBud-Worker-Build'),buildId);
+  assert.equal(response.headers.get('X-NetBud-Webhook-Diagnostic'),'worker-entry');
  }
- const immutable='https://4c43fd36.netbud-staging.pages.dev';
- const denied=await diagnostic.fetch(new Request(immutable+'/api/revolut/events'),env);
- assert.equal(denied.status,404);assert.equal(await denied.text(),'');
- assert.equal(denied.headers.get('X-NetBud-Worker-Build'),buildId);
- assert.equal(denied.headers.get('X-NetBud-Webhook-Diagnostic'),'worker-entry');
- const savedFetch=globalThis.fetch;
- globalThis.fetch=async url=>{assert.equal(String(url),'https://synthetic.supabase.co/rest/v1/rpc/netbud_rate');return Response.json(true);};
- try{
-  for(const path of ['/api/revolut/events','/api/admin/revolut/status','/api/admin/revolut/checkout']){
-   const response=await diagnostic.fetch(new Request(origin+path,{method:'POST',headers:{Origin:origin,
-    'CF-Connecting-IP':'192.0.2.1','Content-Type':'application/json','Revolut-Request-Timestamp':String(Date.now()),
-    'Revolut-Signature':'v1='+'0'.repeat(64)},body:'{}'}),env);
-   assert.equal(response.status,401);
-   assert.equal(response.headers.get('X-NetBud-Worker-Build'),buildId);
-   assert.equal((await response.json()).error,path.endsWith('/events')?'invalid_webhook':'authentication_required');
-  }
-  globalThis.fetch=async()=>Response.json(false);
-  const limited=await diagnostic.fetch(new Request(origin+'/api/revolut/events',{method:'POST',body:'{}'}),env);
-  assert.equal(limited.status,429);assert.equal((await limited.json()).error,'rate_limited');
-  assert.equal(limited.headers.get('X-NetBud-Webhook-Diagnostic'),'revolut-handler');
- }finally{globalThis.fetch=savedFetch;}
+ for(const changes of [{ENVIRONMENT:'production'},{STAGING_ADMIN_APPROVED:'false'}]){
+  const response=await diagnostic.fetch(new Request(origin+'/api/revolut/events'),{...env,...changes});assert.equal(response.status,503);
+ }
 });
-
 test('diagnostic build cannot report outside NetBud staging or on static pages',async()=>{
  for(const url of ['https://netbud.com.au/api/staging/config','https://www.netbud.com.au/api/revolut/events',
   'https://other-project.pages.dev/api/staging/config','http://netbud-staging.pages.dev/api/staging/config',

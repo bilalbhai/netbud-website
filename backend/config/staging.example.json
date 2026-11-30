@@ -12,8 +12,9 @@
   "EMAIL_OWNER_APPROVED": "false",
   "EMAIL_ALLOWED_RECIPIENTS": "",
   "PAYMENTS_MODE": "disabled",
-  "REVOLUT_SANDBOX_APPROVED": "false",
-  "REVOLUT_WEBHOOK_APPROVED": "false",
-  "REVOLUT_MERCHANT_API_BASE_URL": "https://sandbox-merchant.revolut.com/",
+  "PAYMENT_PROVIDER": "stripe",
+  "STRIPE_TEST_APPROVED": "false",
+  "STRIPE_WEBHOOK_APPROVED": "false",
+  "STRIPE_LIVE_APPROVED": "false",
   "ARTWORK_UPLOADS_ENABLED": "false"
 }

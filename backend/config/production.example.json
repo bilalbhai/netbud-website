@@ -7,6 +7,9 @@
   "SCHEDULER_APPROVED": "false",
   "TRANSACTIONAL_EMAIL_ENABLED": "false",
   "PAYMENTS_MODE": "disabled",
+  "PAYMENT_PROVIDER": "stripe",
+  "STRIPE_LIVE_APPROVED": "false",
+  "STRIPE_WEBHOOK_APPROVED": "false",
   "ARTWORK_UPLOADS_ENABLED": "false",
   "RELEASE_STATUS": "blocked_pending_hosted_security_legal_backup_tests_and_owner_approval"
 }

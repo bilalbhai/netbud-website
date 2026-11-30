@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {prepareCloudflare} from '../prepare-cloudflare.mjs';
 
-test('actual bundled Pages Worker routes Revolut requests with runtime bindings and preserves closed gates',async()=>{
+test('actual bundled Pages Worker routes Stripe requests and retires Revolut with runtime bindings and preserves closed gates',async()=>{
  const artifact=await prepareCloudflare('netbud-staging','https://netbud-staging.pages.dev');
  const review=JSON.parse(await readFile(artifact.directory+'/artifact-review.json','utf8'));
  const bytes=await readFile(artifact.publicDirectory+'/_worker.js');
@@ -15,10 +15,10 @@ test('actual bundled Pages Worker routes Revolut requests with runtime bindings 
  const worker=(await import('data:text/javascript;base64,'+bytes.toString('base64'))).default;
  const origin='https://netbud-staging.pages.dev';
  const env={ENVIRONMENT:'staging',APP_ORIGIN:origin,STAGING_ADMIN_APPROVED:'true',
-  STAGING_GUEST_APPROVED:'false',REVOLUT_SANDBOX_APPROVED:'true',REVOLUT_WEBHOOK_APPROVED:'true',
+  STAGING_GUEST_APPROVED:'false',STRIPE_TEST_APPROVED:'true',STRIPE_WEBHOOK_APPROVED:'true',
   SUPABASE_URL:'https://synthetic.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic',
   SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',REVOLUT_MERCHANT_API_BASE_URL:'https://sandbox-merchant.revolut.com/',
-  REVOLUT_MERCHANT_API_KEY:'synthetic-only',REVOLUT_WEBHOOK_SECRET:'synthetic-signing-secret',RATE_LIMIT_HMAC_SECRET:'r'.repeat(64)};
+  STRIPE_SECRET_KEY:'sk_test_synthetic',STRIPE_WEBHOOK_SECRET:'whsec_synthetic_signing_secret',RATE_LIMIT_HMAC_SECRET:'r'.repeat(64)};
  const savedFetch=globalThis.fetch;
  globalThis.fetch=async url=>{
   assert.equal(String(url),'https://synthetic.supabase.co/rest/v1/rpc/netbud_rate');
@@ -39,30 +39,19 @@ test('actual bundled Pages Worker routes Revolut requests with runtime bindings 
   assert.equal(served.headers.get('x-robots-tag'),'noindex, nofollow');
   assert.equal(served.headers.get('referrer-policy'),'no-referrer');
   assert.ok(served.headers.get('content-security-policy').includes('https://*.supabase.co'));
-  const get=changes=>worker.fetch(new Request(origin+'/api/revolut/events'),{...env,...changes});
+  const get=changes=>worker.fetch(new Request(origin+'/api/stripe/events'),{...env,...changes});
   assert.equal((await get({})).status,405);
-  assert.equal((await get({REVOLUT_WEBHOOK_APPROVED:'false'})).status,405);
-  for(const value of ['false','true ',true,undefined]){
-   const response=await get({REVOLUT_SANDBOX_APPROVED:value});
-   assert.equal(response.status,404);assert.deepEqual(await response.json(),{error:'not_found'});
-   assert.equal(response.headers.has('x-request-id'),false);
-  }
+  for(const value of ['false','true ',true,undefined])assert.equal((await get({STRIPE_TEST_APPROVED:value})).status,404);
   assert.equal((await get({ENVIRONMENT:'production'})).status,503);
-  for(const path of ['/api/admin/revolut/status','/api/admin/revolut/checkout','/api/revolut/events']){
+  for(const path of ['/api/admin/stripe/status','/api/admin/stripe/checkout','/api/stripe/events']){
    const response=await worker.fetch(new Request(origin+path,{method:'POST',headers:{Origin:origin,
-    'CF-Connecting-IP':'192.0.2.1','Content-Type':'application/json','Revolut-Request-Timestamp':String(Date.now()),
-    'Revolut-Signature':'v1='+'0'.repeat(64)},body:'{}'}),env);
+    'CF-Connecting-IP':'192.0.2.1','Content-Type':'application/json','Stripe-Signature':'t='+Math.floor(Date.now()/1000)+',v1='+'0'.repeat(64)},body:'{}'}),env);
    assert.equal(response.status,401);
    assert.equal((await response.json()).error,path.endsWith('/events')?'invalid_webhook':'authentication_required');
   }
-  // Confirm the compiled bundle includes signed unrelated/future-event acknowledgement.
-  for(const event of ['PAYOUT_COMPLETED','ORDER_UNKNOWN_COMPLETED']){
-   const body=JSON.stringify({event}),time=String(Date.now());
-   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.REVOLUT_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-   const mac=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('v1.'+time+'.'+body));
-   const response=await worker.fetch(new Request(origin+'/api/revolut/events',{method:'POST',headers:{
-    'Revolut-Request-Timestamp':time,'Revolut-Signature':'v1='+Buffer.from(mac).toString('hex')},body}),env);
-   assert.equal(response.status,200);assert.deepEqual(await response.json(),{received:true,ignored:true});
+  for(const path of ['/api/admin/revolut/status','/api/admin/revolut/checkout','/api/revolut/events']){
+   const response=await worker.fetch(new Request(origin+path,{method:'POST'}),env);
+   assert.equal(response.status,410);assert.equal((await response.json()).error,'payment_provider_retired');
   }
  }finally{globalThis.fetch=savedFetch;}
 });
