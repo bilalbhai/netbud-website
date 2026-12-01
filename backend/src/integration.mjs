@@ -14,20 +14,24 @@ function publishable(value){if(typeof value!=='string')return false;if(value.sta
 export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}={}){
  const deployment=runtime(env);if(!deployment)return unavailable;
  const {origin,guests,testOnly}=deployment;
+ const adminEnabled=testOnly||deployment.admin;
  repo ||=supabaseRepository(env,fetcher);
  const verify=authenticate||supabaseAuth(env,fetcher);
  const staff=async request=>{const identity=await verify(request);if(!identity.sessionId||!await repo.rpc('netbud_staff_session_live',{p_actor:identity.id,p_session:identity.sessionId}))fail(401,'authentication_required');return identity;};
  const allowed=new Set((env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
  const allowEmail=email=>/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)&&(testOnly?(email.endsWith('.test')||allowed.has(email)):!email.endsWith('.test'));
- if(guests&&(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname||!env.OTP_TRANSPORT_KEY_HEX||!env.OTP_HMAC_SECRET))return unavailable;
+ if(guests&&(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname||(testOnly&&(!env.OTP_TRANSPORT_KEY_HEX||!env.OTP_HMAC_SECRET))))return unavailable;
  const tracking=guests&&testOnly?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
  const guard=guests?(botGuard||createTurnstile({repo,secret:env.TURNSTILE_SECRET_KEY,hostname:origin.hostname,fetcher})):null;
- const admin=createAdmin({repo,authenticate:staff,origin:origin.origin});
+ const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin}):null;
  const customerAuth=!testOnly?createCustomerAuth({env,repo,fetcher}):null;
  const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth});
  const stripe=createStripe({env,repo,authenticate:staff,fetcher});
  return async(request,network)=>{
   const url=new URL(request.url);if(url.origin!==origin.origin)return new Response(null,{status:404});
+  // Do not let a separately approved customer deployment activate staff APIs,
+  // including the financial provider routes handled before the general API.
+  if(!adminEnabled&&(url.pathname.startsWith('/api/admin/')||url.pathname.startsWith('/api/staff/')))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
   if(url.pathname==='/api/revolut/events'||url.pathname.startsWith('/api/admin/revolut/'))return Response.json({error:'payment_provider_retired'},{status:410,headers:{'Cache-Control':'no-store'}});
   if(url.pathname==='/api/stripe/events'||url.pathname.startsWith('/api/admin/stripe/')
    ||(guests&&url.pathname.startsWith('/api/ordering/payments/')))return stripe(request,network);

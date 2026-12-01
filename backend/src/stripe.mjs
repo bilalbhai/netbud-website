@@ -3,16 +3,28 @@ const BASE='https://api.stripe.com/v1/';
 export const STRIPE_API_VERSION='2026-11-18.endive';
 const recognised=new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','payment_intent.succeeded','payment_intent.payment_failed','payment_intent.processing','payment_intent.canceled','charge.refunded','refund.created','refund.updated','refund.failed']);
 const ref=(value,prefix)=>{if(typeof value!=='string'||!new RegExp('^'+prefix+'[A-Za-z0-9]+$').test(value))fail(502,'invalid_provider_response');return value;};
-function stripeUrl(value,session){let u;try{u=new URL(value);}catch{fail(502,'invalid_provider_response');}
- if(u.protocol!=='https:'||u.hostname!=='checkout.stripe.com'||u.port||u.username||u.password||!['/c/pay/','/g/pay/'].some(prefix=>u.pathname===prefix+ref(session,'cs_test_')))fail(502,'invalid_provider_response');return u.href;}
-export class StripeTest {
- constructor(env,fetcher=fetch){
-  if(env.ENVIRONMENT!=='staging'||env.STRIPE_TEST_APPROVED!=='true'||!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(env.APP_ORIGIN||''))fail(503,'stripe_test_not_configured');
-  if(!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))fail(503,'stripe_test_key_required');
+function stripeUrl(value,session,testOnly=true){let u;try{u=new URL(value);}catch{fail(502,'invalid_provider_response');}
+ if(u.protocol!=='https:'||u.hostname!=='checkout.stripe.com'||u.port||u.username||u.password||!['/c/pay/','/g/pay/'].some(prefix=>u.pathname===prefix+ref(session,testOnly?'cs_test_':'cs_live_')))fail(502,'invalid_provider_response');return u.href;}
+export const NETBUD_STRIPE_ACCOUNT='acct_1Uh6iOJKlTLBGseb';
+class StripeMerchant {
+ constructor(env,fetcher,testOnly){
+  this.testOnly=testOnly;this.origin=env.APP_ORIGIN;
+  if(testOnly){
+   if(env.ENVIRONMENT!=='staging'||env.STRIPE_TEST_APPROVED!=='true'||!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(env.APP_ORIGIN||''))fail(503,'stripe_test_not_configured');
+   if(!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))fail(503,'stripe_test_key_required');
+  }else{
+   if(env.ENVIRONMENT!=='production'||env.STRIPE_LIVE_APPROVED!=='true'||env.PAYMENTS_MODE!=='live'||env.BUSINESS_CONFIGURATION_VERIFIED!=='true'||env.STRIPE_ACCOUNT_ID!==NETBUD_STRIPE_ACCOUNT||!['https://netbud.com.au','https://www.netbud.com.au','https://netbud-production.pages.dev'].includes(env.APP_ORIGIN))fail(503,'stripe_live_not_configured');
+   if(!/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))fail(503,'stripe_live_key_required');
+   // Explicit seller review is required; an absent tax registration is not a
+   // reviewed instruction to charge GST or to classify a sale as GST-free.
+   if(!['not_registered','verified_stripe_tax'].includes(env.STRIPE_TAX_MODE))fail(503,'stripe_tax_review_required');
+  }
+  this.taxMode=testOnly?'verified_stripe_tax':env.STRIPE_TAX_MODE;
   this.key=env.STRIPE_SECRET_KEY;this.fetcher=fetcher.bind(globalThis);
  }
  async request(path,form,key){
-  if(!/^(?:checkout\/sessions(?:\/cs_test_[A-Za-z0-9]+)?|payment_intents\/pi_[A-Za-z0-9]+|charges\/ch_[A-Za-z0-9]+|refunds\?payment_intent=pi_[A-Za-z0-9]+&limit=100|balance)$/.test(path))fail(400,'invalid_provider_path');
+  const sessionPrefix=this.testOnly?'cs_test_':'cs_live_';
+  if(!new RegExp('^(?:checkout/sessions(?:/'+sessionPrefix+'[A-Za-z0-9]+)?|payment_intents/pi_[A-Za-z0-9]+|charges/ch_[A-Za-z0-9]+|refunds\\?payment_intent=pi_[A-Za-z0-9]+&limit=100|balance|account|tax/settings|tax/registrations\\?status=active&limit=100)$').test(path))fail(400,'invalid_provider_path');
   if(form&&path!=='checkout/sessions')fail(400,'invalid_provider_path');
   let r;try{r=await this.fetcher(BASE+path,{method:form?'POST':'GET',redirect:'manual',headers:{Authorization:'Bearer '+this.key,'Stripe-Version':STRIPE_API_VERSION,...(form?{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{}),signal:AbortSignal.timeout(10000)});}
   catch(error){const e=Object.assign(new Error('provider_outcome_uncertain'),{status:503,code:'provider_outcome_uncertain',diagnostic:['TimeoutError','AbortError'].includes(error?.name)?'transport_timeout':'transport_error'});throw e;}
@@ -30,22 +42,34 @@ export class StripeTest {
   }
   try{return await r.json();}catch{throw Object.assign(new Error('invalid_provider_response'),{code:'invalid_provider_response',status:502,providerStatus:r.status,diagnostic:'invalid_provider_response'});}
  }
+ async verifyAccount({forCheckout=false}={}){
+  if(this.testOnly)return;
+  const account=await this.request('account');
+  if(account.id!==NETBUD_STRIPE_ACCOUNT)fail(503,'stripe_account_not_ready');
+  if(forCheckout&&(account.charges_enabled!==true||account.payouts_enabled!==true||account.requirements?.disabled_reason||!Array.isArray(account.requirements?.currently_due)||account.requirements.currently_due.length||!Array.isArray(account.requirements?.past_due)||account.requirements.past_due.length))fail(503,'stripe_account_not_ready');
+  if(forCheckout&&this.taxMode==='verified_stripe_tax'){
+   const settings=await this.request('tax/settings'),registrations=await this.request('tax/registrations?status=active&limit=100');
+   if(settings.livemode!==true||settings.status!=='active'||registrations.has_more!==false||!Array.isArray(registrations.data)||!registrations.data.some(r=>r.country==='AU'&&r.status==='active'))fail(503,'stripe_tax_review_required');
+  }
+ }
  async create(attempt,origin){
+  if(!this.testOnly){if(origin!==this.origin)fail(400,'origin_denied');if(!Number.isSafeInteger(attempt.amount_cents)||attempt.amount_cents<1||attempt.amount_cents>100000000)fail(400,'invalid_payment_amount');uuid(attempt.id);uuid(attempt.order_id);await this.verifyAccount({forCheckout:true});}
   const form=new URLSearchParams({mode:'payment',ui_mode:'hosted_page',integration_identifier:'netbud_hosted_bnacyqsm','allowed_payment_method_types[0]':'card',success_url:origin+'/payment/success/',cancel_url:origin+'/payment/cancel/',client_reference_id:attempt.id,
    'line_items[0][price_data][currency]':'aud','line_items[0][price_data][unit_amount]':String(attempt.amount_cents),'line_items[0][price_data][product_data][name]':'NetBud accepted order payment','line_items[0][quantity]':'1',
    'metadata[netbud_payment_attempt]':attempt.id,'metadata[netbud_order]':attempt.order_id,'payment_intent_data[metadata][netbud_payment_attempt]':attempt.id,'payment_intent_data[metadata][netbud_order]':attempt.order_id,
-   'automatic_tax[enabled]':'true','line_items[0][price_data][tax_behavior]':'inclusive','adaptive_pricing[enabled]':'false'});
-  const session=await this.request('checkout/sessions',form,'netbud-stripe-test-'+attempt.id);
-  this.validateSession(session,attempt);return{checkout_session:session.id,checkout_url:stripeUrl(session.url,session.id),amount_total:session.amount_total,currency:session.currency,livemode:false,metadata:session.metadata};
+   'automatic_tax[enabled]':String(this.taxMode==='verified_stripe_tax'),'line_items[0][price_data][tax_behavior]':'inclusive','adaptive_pricing[enabled]':'false'});
+  const session=await this.request('checkout/sessions',form,'netbud-stripe-'+(this.testOnly?'test-':'live-')+attempt.id);
+  this.validateSession(session,attempt);return{checkout_session:session.id,checkout_url:stripeUrl(session.url,session.id,this.testOnly),amount_total:session.amount_total,currency:session.currency,livemode:!this.testOnly,metadata:session.metadata};
  }
  validateSession(s,a){
-  ref(s?.id,'cs_test_');if(s.object!=='checkout.session'||s.mode!=='payment'||s.livemode!==false||s.currency!=='aud'||s.amount_total!==a.amount_cents||s.metadata?.netbud_payment_attempt!==a.id||s.metadata?.netbud_order!==a.order_id)fail(409,'payment_mismatch');
+  ref(s?.id,this.testOnly?'cs_test_':'cs_live_');if(s.object!=='checkout.session'||s.mode!=='payment'||s.livemode!==!this.testOnly||s.currency!=='aud'||s.amount_total!==a.amount_cents||s.metadata?.netbud_payment_attempt!==a.id||s.metadata?.netbud_order!==a.order_id)fail(409,'payment_mismatch');
  }
  async canonical(attempt){
-  const s=await this.request('checkout/sessions/'+ref(attempt.checkout_session,'cs_test_'));this.validateSession(s,attempt);
+  if(!this.testOnly)await this.verifyAccount();
+  const s=await this.request('checkout/sessions/'+ref(attempt.checkout_session,this.testOnly?'cs_test_':'cs_live_'));this.validateSession(s,attempt);
   const pid=typeof s.payment_intent==='string'?s.payment_intent:s.payment_intent?.id;
   let pi=null,refunds=0;
-  if(pid){pi=await this.request('payment_intents/'+ref(pid,'pi_'));if(pi.id!==pid||pi.livemode!==false||pi.currency!=='aud'||pi.amount!==attempt.amount_cents||pi.metadata?.netbud_payment_attempt!==attempt.id||pi.metadata?.netbud_order!==attempt.order_id)fail(409,'payment_mismatch');}
+  if(pid){pi=await this.request('payment_intents/'+ref(pid,'pi_'));if(pi.id!==pid||pi.livemode!==!this.testOnly||pi.currency!=='aud'||pi.amount!==attempt.amount_cents||pi.metadata?.netbud_payment_attempt!==attempt.id||pi.metadata?.netbud_order!==attempt.order_id)fail(409,'payment_mismatch');}
   let state=s.status==='expired'?'expired':s.status==='open'?'open':'pending';
   if(s.payment_status==='paid'){
    if(!pi||pi.status!=='succeeded'||pi.amount_received!==attempt.amount_cents)fail(409,'payment_mismatch');state='paid';
@@ -55,11 +79,15 @@ export class StripeTest {
    if(refunds>attempt.amount_cents)fail(409,'payment_mismatch');if(refunds===attempt.amount_cents)state='refunded';
   }else if(s.status==='complete'&&pi&&['canceled','requires_payment_method'].includes(pi.status))state='failed';
   if(!['open','complete','expired'].includes(s.status)||!['paid','unpaid','no_payment_required'].includes(s.payment_status))fail(502,'invalid_provider_response');
-  return{attempt_id:attempt.id,checkout_session:s.id,amount_total:s.amount_total,currency:s.currency,livemode:false,metadata:s.metadata,state,refunded_cents:refunds,
+  return{attempt_id:attempt.id,checkout_session:s.id,amount_total:s.amount_total,currency:s.currency,livemode:!this.testOnly,metadata:s.metadata,state,refunded_cents:refunds,
    ...(pi?{payment_intent:pi.id,payment_intent_status:pi.status,payment_intent_amount:pi.amount_received,payment_intent_currency:pi.currency}:{})};
  }
 }
-export async function verifyStripeWebhook(request,secrets,now=Date.now()){
+export class StripeTest extends StripeMerchant {constructor(env,fetcher=fetch){super(env,fetcher,true);}}
+// This adapter is deliberately not wired to public routes until its production
+// ledger, seller review, recovery and hosted acceptance gates have passed.
+export class StripeLive extends StripeMerchant {constructor(env,fetcher=fetch){super(env,fetcher,false);}}
+async function verifyStripeEvent(request,secrets,now,livemode){
  const parts=(request.headers.get('stripe-signature')||'').split(',').map(x=>x.trim().split('='));
  const times=parts.filter(([k])=>k==='t').map(([,v])=>v),signatures=parts.filter(([k])=>k==='v1').map(([,v])=>v);
  if(times.length!==1||!/^\d{10,11}$/.test(times[0])||Math.abs(now-Number(times[0])*1000)>300000||!signatures.length||signatures.length>5||!Array.isArray(secrets)||secrets.length<1||secrets.length>2)fail(401,'invalid_webhook');
@@ -71,8 +99,10 @@ export async function verifyStripeWebhook(request,secrets,now=Date.now()){
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
   for(const s of signatures){if(!/^[a-f0-9]{64}$/.test(s||''))continue;const bytes=Uint8Array.from(s.match(/../g),x=>parseInt(x,16));if(await crypto.subtle.verify('HMAC',key,bytes,signed))valid=true;}}
  if(!valid)fail(401,'invalid_webhook');let event;try{event=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));}catch{fail(400,'invalid_webhook');}
- if(!/^evt_[A-Za-z0-9]+$/.test(event?.id||'')||typeof event.type!=='string'||event.livemode!==false||!Number.isSafeInteger(event.created))fail(400,'invalid_webhook');return event;
+ if(!/^evt_[A-Za-z0-9]+$/.test(event?.id||'')||typeof event.type!=='string'||event.livemode!==livemode||!Number.isSafeInteger(event.created))fail(400,'invalid_webhook');return event;
 }
+export const verifyStripeWebhook=(request,secrets,now=Date.now())=>verifyStripeEvent(request,secrets,now,false);
+export const verifyStripeLiveWebhook=(request,secrets,now=Date.now())=>verifyStripeEvent(request,secrets,now,true);
 async function reconcile(repo,provider,record,event){
  const data=await provider.canonical(record);
  return repo.rpc('netbud_stripe',{p_action:'reconcile',p_data:{...data,event_id:event.id,event_type:event.type,event_created:event.created}});

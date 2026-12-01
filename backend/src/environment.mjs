@@ -8,13 +8,17 @@ export function runtime(env){
   if(!yes(env.STAGING_ADMIN_APPROVED)||['netbud.com.au','www.netbud.com.au'].includes(origin.hostname))return null;
   return {environment:'staging',origin,guests:yes(env.STAGING_GUEST_APPROVED),testOnly:true};
  }
- if(env.ENVIRONMENT!=='production'||!yes(env.PRODUCTION_ADMIN_APPROVED))return null;
+ if(env.ENVIRONMENT!=='production')return null;
  const hosts=['netbud.com.au','www.netbud.com.au','netbud-production.pages.dev'];
  if(!hosts.includes(origin.hostname)||env.SUPABASE_URL!==`https://${PRODUCTION_PROJECT}.supabase.co`||env.SUPABASE_PROJECT_REF!==PRODUCTION_PROJECT)return null;
  if(!env.SUPABASE_SERVICE_ROLE_KEY||!env.SUPABASE_PUBLISHABLE_KEY||typeof env.RATE_LIMIT_HMAC_SECRET!=='string'||env.RATE_LIMIT_HMAC_SECRET.length<32)return null;
  const prerequisites=['PRODUCTION_DATABASE_VERIFIED','PRODUCTION_AUTH_VERIFIED','RECOVERY_VERIFIED'];
  if(!prerequisites.every(name=>yes(env[name])))return null;
- const guests=yes(env.PRODUCTION_GUEST_APPROVED);
- if(guests&&(!['BUSINESS_CONFIGURATION_VERIFIED','TRANSACTIONAL_EMAIL_ENABLED','EMAIL_DOMAIN_VERIFIED','EMAIL_OWNER_APPROVED','EMAIL_DELIVERY_VERIFIED','TURNSTILE_VERIFIED'].every(name=>yes(env[name]))||!env.RESEND_API_KEY||!env.OTP_HMAC_SECRET||env.OTP_HMAC_SECRET.length<32||!/^[a-f0-9]{64}$/.test(env.OTP_TRANSPORT_KEY_HEX||'')||!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname))return null;
- return {environment:'production',origin,guests,testOnly:false};
+ const admin=yes(env.PRODUCTION_ADMIN_APPROVED),guests=yes(env.PRODUCTION_GUEST_APPROVED);
+ // Customer assurance is separate from staff assurance. This never opens an
+ // admin route: the entry point and integration enforce the admin gate below.
+ if(!admin&&!guests)return null;
+ if(guests&&!['CUSTOMER_AUTH_APPROVED','PRODUCTION_EMAIL_LOGIN_APPROVED','CUSTOMER_AUTH_CAPTCHA_VERIFIED'].every(name=>yes(env[name])))return null;
+ if(guests&&(!['BUSINESS_CONFIGURATION_VERIFIED','TRANSACTIONAL_EMAIL_ENABLED','EMAIL_DOMAIN_VERIFIED','EMAIL_OWNER_APPROVED','EMAIL_DELIVERY_VERIFIED','TURNSTILE_VERIFIED'].every(name=>yes(env[name]))||!env.RESEND_API_KEY||!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname))return null;
+ return {environment:'production',origin,guests,admin,testOnly:false};
 }

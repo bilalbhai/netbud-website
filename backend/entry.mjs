@@ -14,7 +14,8 @@ export default {
    if(u.pathname==='/api/production/readiness'||((u.pathname==='/api/config'&&!runtime(env)||u.pathname.startsWith('/api/owner-email/'))&&productionSetup(env,request)))return setupApi(request,env);
    if(u.pathname.startsWith('/api/'))return await annotateStagingDiagnostic(request,env,
     await createIntegration(env)(request,request.headers.get('CF-Connecting-IP')));
-   const appEnabled=env.ENVIRONMENT==='staging'?env.STAGING_ADMIN_APPROVED==='true':Boolean(runtime(env));
+   const deployment=runtime(env);
+   const appEnabled=env.ENVIRONMENT==='staging'?env.STAGING_ADMIN_APPROVED==='true':Boolean(deployment&&(u.origin===deployment.origin.origin)&&(/^\/admin(?:\/|$)/.test(u.pathname)?deployment.admin:deployment.guests));
    const setupAsset=['/admin/setup','/admin/setup/','/admin/setup/index.html','/admin/setup/setup.js','/admin/setup/login.css','/admin/staff-auth.js','/admin/admin.css'].includes(u.pathname)&&productionSetup(env,request);
    const customerAsset=u.pathname.startsWith('/account/')&&customerEnabled(env)&&productionIdentity(env,request);
    if(app.test(u.pathname)&&!appEnabled&&!setupAsset&&!customerAsset)return new Response(null,{status:404});
