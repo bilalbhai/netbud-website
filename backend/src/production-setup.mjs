@@ -1,0 +1,25 @@
+import {supabaseRepository} from './repository.mjs';
+import {networkKey} from './core.mjs';
+import {PRODUCTION_PROJECT} from './environment.mjs';
+export function productionSetup(env,request){
+ return env.ENVIRONMENT==='production'&&env.PRODUCTION_AUTH_SETUP_APPROVED==='true'
+ &&env.SUPABASE_PROJECT_REF===PRODUCTION_PROJECT&&env.SUPABASE_URL===`https://${PRODUCTION_PROJECT}.supabase.co`
+ &&['https://netbud-production.pages.dev','https://netbud.com.au','https://www.netbud.com.au'].includes(env.APP_ORIGIN)
+ &&new URL(request.url).origin===env.APP_ORIGIN
+ &&/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY||'')
+ &&Boolean(env.SUPABASE_SERVICE_ROLE_KEY)&&typeof env.RATE_LIMIT_HMAC_SECRET==='string'&&env.RATE_LIMIT_HMAC_SECRET.length>=32;
+}
+export async function setupApi(request,env,{repo}={}){
+ const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+ if(!productionSetup(env,request))return reply(404,{error:'not_found'});
+ if(request.method!=='GET')return reply(405,{error:'method_not_allowed'});
+ if(new URL(request.url).pathname==='/api/config')return reply(200,{supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
+ try{
+  repo ||=supabaseRepository(env);
+  const network=request.headers.get('CF-Connecting-IP');if(!network)return reply(503,{ready:false});
+  if(!await repo.rpc('netbud_rate',{p_key:'production-readiness:'+await networkKey(network,env.RATE_LIMIT_HMAC_SECRET),p_max:10,p_seconds:60}))return reply(429,{ready:false});
+  if(!await repo.rpc('netbud_rate',{p_key:'production-readiness:global',p_max:1000,p_seconds:86400}))return reply(429,{ready:false});
+  const catalogue=await repo.rpc('netbud_catalogue');if(!Array.isArray(catalogue))throw Error('Invalid health result');
+  return reply(200,{ready:true,scope:'production-auth-setup',version:'production-setup-20261201'});
+ }catch{return reply(503,{ready:false});}
+}
