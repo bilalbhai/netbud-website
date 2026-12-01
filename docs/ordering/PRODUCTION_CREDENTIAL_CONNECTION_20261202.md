@@ -52,3 +52,7 @@ The owner separately approved disabling legacy API keys and then revoking the pr
 - Fresh hosted database counts remain **0 orders, 0 payments, 0 LIVE attempts, 0 LIVE receipts**. Supabase read-only connector access continues working.
 
 Do not re-enable the exposed legacy credential as a rollback. Restore application code only with the modern encrypted key. Current ECC sessions are the supported authentication path; any old HS256 token is intentionally no longer trusted. No unknown external integration was exercised, so no claim is made about such a consumer.
+
+Stripe's **Send verification** action completed once and the dashboard now says **Check your email**, with its account-email Gmail link. The owner must open Stripe's verification link on the same browser/device before key issuance can finish. No code, password or key is requested in chat. Do not create a second key request or resend unnecessarily.
+
+The latest refreshed private Worker observability view still shows **0 success / 0 errors / No events found**. Scheduling is configured but actual execution/database connectivity from that worker is not yet independently verified. It must not be reported as a working notification service; email sending remains off.
