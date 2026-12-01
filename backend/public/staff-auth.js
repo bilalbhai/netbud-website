@@ -5,8 +5,13 @@ window.NetBudStaff=(()=>{
  function clearQr(){const image=$('enrol-qr');if(image){image.removeAttribute('src');image.hidden=true;}}
  function showQr(svg){
   const image=$('enrol-qr');if(!image)return;
-  if(typeof svg!=='string'||svg.length>100000||!/^\s*<svg[\s>]/i.test(svg)||/<!DOCTYPE|<!ENTITY|<script|foreignObject|(?:href|src)\s*=/i.test(svg))throw Error('The authenticator QR code could not be displayed safely.');
+  // Supabase's SVGo response includes an XML declaration and generator comment.
+  // Strip only inert leading metadata; never permit entities or active SVG content.
+  if(typeof svg!=='string'||svg.length>100000){clearQr();return false;}
+  svg=svg.replace(/^\uFEFF/,'').replace(/^\s*<\?xml\s[^?]*\?>/i,'').replace(/^(?:\s*<!--[\s\S]*?-->)+/,'').trim();
+  if(!/^<svg[\s>]/i.test(svg)||/<!DOCTYPE|<!ENTITY|<\?|<script|foreignObject|(?:href|src)\s*=/i.test(svg)){clearQr();return false;}
   image.setAttribute('src','data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));image.hidden=false;
+  return true;
  }
  async function provider(path,body,jwt){
   try{
@@ -50,7 +55,7 @@ window.NetBudStaff=(()=>{
       if(pending.length>1)throw Error('More than one pending authenticator exists. Contact the owner to review them; none has been changed.');
       factor=pending[0]?.id;
      }
-     if(!factor){const enrol=await provider('factors',{factor_type:'totp',friendly_name:'NetBud staff'},preMfa);factor=enrol.id;if(!enrol.totp?.secret)throw Error('Could not prepare TOTP enrollment.');showQr(enrol.totp.qr_code);$('enrol-secret').textContent='Scan the QR code into a new NetBud authenticator entry. Manual setup key: '+enrol.totp.secret;}
+     if(!factor){const enrol=await provider('factors',{factor_type:'totp',friendly_name:'NetBud staff'},preMfa);factor=enrol.id;if(!enrol.totp?.secret)throw Error('Could not prepare TOTP enrollment.');$('enrol-secret').textContent='Add a new NetBud entry in your authenticator. Manual setup key (time based): '+enrol.totp.secret;showQr(enrol.totp.qr_code);}
      $('staff-code-section').hidden=false;$('staff-code').required=true;$('staff-code').focus();say('Enter the six-digit code from your authenticator. Do not share or record your setup key.');return;
     }
     const challenge=await provider('factors/'+encodeURIComponent(factor)+'/challenge',{},preMfa);
