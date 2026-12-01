@@ -22,7 +22,8 @@ test('readiness uses bounded hashed rate checks and catalogue only; never writes
  assert.equal((await setupApi(request('/api/production/readiness'),env,{repo:{rpc:async()=>{throw Error('private database detail');}}})).status,503);
 });
 test('MFA setup assets never open admin, ordering, payment, or source routes',async()=>{
- for(const p of ['/admin/setup/','/admin/setup/setup.js','/admin/staff-auth.js']){const r=await entry.fetch(request(p),env);assert.equal(r.status,200,p);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);}
+ for(const p of ['/admin/setup','/admin/setup/','/admin/setup/setup.js','/admin/staff-auth.js']){const r=await entry.fetch(request(p),env);assert.equal(r.status,200,p);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);}
  for(const p of ['/admin/','/checkout/','/backend/src/repository.mjs'])assert.equal((await entry.fetch(request(p),env)).status,404,p);
  assert.equal((await entry.fetch(request('/api/admin/overview'),env)).status,503);
 });
+

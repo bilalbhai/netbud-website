@@ -12,7 +12,7 @@ export default {
    if(u.pathname.startsWith('/api/'))return await annotateStagingDiagnostic(request,env,
     await createIntegration(env)(request,request.headers.get('CF-Connecting-IP')));
    const appEnabled=env.ENVIRONMENT==='staging'?env.STAGING_ADMIN_APPROVED==='true':Boolean(runtime(env));
-   const setupAsset=['/admin/setup/','/admin/setup/index.html','/admin/setup/setup.js','/admin/staff-auth.js','/admin/admin.css'].includes(u.pathname)&&productionSetup(env,request);
+   const setupAsset=['/admin/setup','/admin/setup/','/admin/setup/index.html','/admin/setup/setup.js','/admin/staff-auth.js','/admin/admin.css'].includes(u.pathname)&&productionSetup(env,request);
    if(app.test(u.pathname)&&!appEnabled&&!setupAsset)return new Response(null,{status:404});
    const response=await env.ASSETS.fetch(request);
    if(!app.test(u.pathname))return response;
@@ -23,3 +23,4 @@ export default {
  },
  async scheduled(event,env,ctx){ctx.waitUntil(runOperations(env));}
 };
+
