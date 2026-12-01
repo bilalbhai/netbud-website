@@ -4,7 +4,7 @@
 
 ## Fresh provider evidence
 
-- Production Supabase is `netbud-production`, `qaydlwohoeumjxbsihcf`. Read-only counts: one confirmed non-staff Auth user, one customer account, one active customer session; zero orders, zero payments, zero active catalogue products. All 18 product tax classifications remain unconfirmed. No database records were changed during this checkpoint.
+- Production Supabase is `netbud-production`, `qaydlwohoeumjxbsihcf`. Read-only counts: one confirmed non-staff Auth user, one customer account, one active customer session; zero orders, zero payments, zero active catalogue products. All 18 product tax classifications remain unconfirmed. No schema, order, payment or owner-permission changes were made; ordinary authentication/security checks may update bounded rate-limit/session state.
 - The existing customer's account page was observed signed in, reloaded, and restored the private empty order history without requesting another code. No email address, token, code or private order data was transmitted to analytics. Customer sign-in is genuinely working, not merely mocked.
 - LIVE Stripe account `acct_1Uh6iOJKlTLBGseb` reports `charges_enabled=true`, `payouts_enabled=true`, empty currently-due/past-due requirements and no disabled reason. **Earlier reports of an outstanding identity-document/payout restriction are superseded.**
 - Stripe Tax settings are active. The complete registration list is empty (`has_more=false`). This does not independently establish the correct treatment of every NetBud product.
@@ -53,6 +53,22 @@ The actual customer demonstration reaches browse → email OTP → persistent ac
 
 ## Safety and rollback
 
+### Actual production-preview deployment
+
+Implementation commit **`09a2d96`** was pushed to existing PR #8 and deployed through the authorised Cloudflare dashboard, once, to **`netbud-production` only**. The 198-file ZIP's entries were compared byte-for-byte with the inspected allowlisted build. No configuration or secret was changed. Cloudflare reported success and the refreshed project identified the new primary deployment as **`5b2a429a-e0c1-4d14-b7be-4368db7d830a`**. No custom-domain release or PR merge occurred.
+
+- Artifact: `.cache/netbud-production-09a2d96.zip`
+- SHA-256: `b1e16220534211631b01b4c28d3f121fc32254bcbc024ce97046b1c5be506f49`
+- Production preview: https://netbud-production.pages.dev
+- Prior primary/rollback: **`cbe28060-e89d-4f23-9a70-99f867b5aabb`**
+- Marketing source remains current `origin/main`, not the stacked backend branch's older marketing files.
+
+**15 genuine hosted boundary/source checks passed after deployment**, including account HTML/privacy 200, exact account JS/CSS source hashes, unauthenticated customer session/history 401, cross-origin OTP request 403, private SQL/docs/Worker 404, closed checkout/admin pages 404 and closed admin/Stripe APIs 503. A closed Stripe gate is not a signature-delivery test. The existing signed-in customer was reloaded again after deployment and its private empty history/session returned successfully without another code.
+
+Post-deployment read-only database checks: zero orders, zero payments, one customer account/session, zero active products, 18 unreviewed products, exactly one unchanged active owner membership and zero private tables lacking RLS. Intake/business/recovery readiness flags remain false. Working native SMTP/CAPTCHA are not misrepresented by those older unadvanced readiness flags.
+
+The hosted checker is `backend/review/verify-production-preview.mjs`; it never sends a login code, creates an order/payment, performs an authenticated provider call or prints credentials. Its detailed result is kept in ignored `.cache/production-acceptance-20261201-hosted.json`. The complete backend log is kept in ignored `.cache/production-acceptance-20261201-backend.txt`.
+
 No owner password, factor, role, provider secret, customer order, payment record, webhook subscription, tax registration or production readiness flag was changed. Historical staging Stripe/Revolut records are untouched. PACES and the live marketing release are untouched.
 
 Source changes are additive/gated development work. Revert the checkpoint commit on the development branch to undo them. No database rollback is needed because no migration or financial write was applied. For a future reviewed artifact deployment, retain the prior Cloudflare deployment as rollback; rolling back code must never delete or rewind real order/payment history.
@@ -70,7 +86,7 @@ The marketing source still has the correct GTM `GTM-N9B3W4F5` / GA4 `G-4L3JN7WC5
 | Marketing/catalogue/quote basket | Yes | Custom domain | HTTP checked | Prices/design unchanged |
 | FormSubmit enquiries | Yes | Custom domain | Prior owner delivery confirmation | No new send this checkpoint |
 | Native customer email login/history | Yes | Production preview | Yes, real login and reload | No password/MFA; no orders yet |
-| Separate customer/staff activation | Yes, tested | Pending checkpoint artifact | No activation performed | Staff security remains separate |
+| Separate customer/staff activation | Yes, tested | Production preview | Closed gates verified | No ordering/admin activation performed |
 | LIVE Stripe provider/signature adapter | Yes, tested foundation | Not active | Account eligibility read only | No live ledger/charge/webhook acceptance yet |
 | LIVE order/payment reconciliation | Incomplete | No | No | TEST receipts do not establish LIVE readiness |
 | Owner order management | Existing protected implementation | Closed in production | No | Current policy requires AAL2; setup paused |
@@ -88,6 +104,7 @@ The marketing source still has the correct GTM `GTM-N9B3W4F5` / GA4 `G-4L3JN7WC5
 - `backend/config/production.example.json`
 - `backend/test/production-boundary.test.mjs`
 - `backend/test/stripe-live.test.mjs`
+- `backend/review/verify-production-preview.mjs`
 - `docs/NETBUD_OWNER_GUIDE.md`
 - `docs/ordering/PRODUCTION_ACCEPTANCE_20261201.md`
 - `docs/NETBUD_FULL_LAUNCH_REPORT.md`
