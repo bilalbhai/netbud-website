@@ -38,3 +38,18 @@ test('204 token/MFA responses and non-positive expiry cannot establish authentic
  const empty=harness([configured(),new Response(null,{status:204})]);await empty.submit();assert.equal(empty.ready(),0);assert.equal(empty.api.token(),null);
  for(const expires of [0,-1]){const f=harness([configured(),...login(),...verify(expires)]);await f.submit();await f.submit();assert.equal(f.ready(),0);assert.equal(f.api.token(),null);assert.equal(f.nodes['staff-code'].value,'');}
 });
+
+test('existing unverified TOTP resumes without another enrolment or replacement secret',async()=>{
+ const f=harness([configured(),Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'existing-pending',factor_type:'totp',status:'unverified'}]}),...verify()]);
+ await f.submit();assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.nodes['enrol-secret'].textContent,'');
+ f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);
+ assert.equal(f.calls.filter(c=>c.url.endsWith('/auth/v1/factors')).length,0);
+ assert.ok(f.calls.some(c=>c.url.endsWith('/factors/existing-pending/verify')));
+});
+
+test('wrong TOTP permits fresh challenge retry without password reset or factor creation',async()=>{
+ const f=harness([configured(),...login(),Response.json({id:'challenge-one'}),Response.json({code:'mfa_verification_failed',message:'PRIVATE_DETAIL'},{status:422}),...verify()]);
+ await f.submit();f.nodes['staff-code'].value='000000';await f.submit();assert.equal(f.ready(),0);assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.nodes['staff-code'].value,'');
+ f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.calls.filter(c=>c.url.includes('grant_type=password')).length,1);
+ assert.equal(JSON.stringify(f.messages).includes('PRIVATE_DETAIL'),false);
+});
