@@ -1,5 +1,15 @@
-window.NetBudStaff.bind(async()=>{
- await window.NetBudStaff.logout();
- document.getElementById('login-form').hidden=true;
- document.getElementById('status').textContent='Authenticator verified. This setup session has been signed out. Return to Codex for independent verification.';
-},message=>{document.getElementById('status').textContent=message;});
+(() => {
+ const el=id=>document.getElementById(id), status=el('status');
+ let ready=false,busy=false,verified=false,retryAt=0,expiry=0;
+ const errors={email_delivery_not_configured:'Email sign-in is awaiting verified email delivery. No code has been sent.',email_delivery_unavailable:'The email service could not accept the request. No successful delivery has been confirmed.',authentication_unavailable:'Sign-in is temporarily unavailable. Please try again later.',too_many_attempts:'Too many attempts. Please wait before trying again.',code_invalid_or_expired:'That code is incorrect, expired or already used. Enter the newest code or request a new one.',six_digit_code_required:'Enter the six-digit code from your email.',authentication_required:'Your email session has ended.',sign_out_unavailable:'Sign-out could not be confirmed. Please try signing out again.'};
+ const controls=()=>{el('send-code').disabled=!ready||busy||verified||Date.now()<retryAt;el('verify-code').disabled=busy||verified;el('sign-out').disabled=busy;};
+ async function call(action,data){const r=await fetch('/api/owner-email/'+action,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},...(data?{body:JSON.stringify(data)}:{})});const v=await r.json();if(!r.ok)throw Error(errors[v.error]||'Sign-in could not be completed. Please try again later.');return v;}
+ function signedIn(v){verified=true;expiry=v.expiresAt;el('email-form').hidden=true;el('code-form').hidden=true;el('owner-code').value='';el('sign-out').hidden=false;status.textContent='Email verified. You are signed in. Sensitive owner and payment actions still require an approved AAL2 second factor.';controls();}
+ async function perform(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){status.textContent=e.message||'Sign-in is temporarily unavailable.';}finally{busy=false;controls();}}
+ el('email-form').addEventListener('submit',event=>{event.preventDefault();if(!ready||verified||Date.now()<retryAt)return;perform(async()=>{status.textContent='Requesting your email code...';await call('request',{email:el('owner-email').value});retryAt=Date.now()+60000;el('code-form').hidden=false;status.textContent='Code requested. Check your email for the newest six-digit code. Delivery is confirmed only when it reaches your inbox.';el('owner-code').focus();});});
+ el('code-form').addEventListener('submit',event=>{event.preventDefault();perform(async()=>{const code=el('owner-code').value;if(!/^\d{6}$/.test(code))throw Error(errors.six_digit_code_required);status.textContent='Verifying code...';const v=await call('verify',{email:el('owner-email').value,code});signedIn(v);});});
+ el('sign-out').addEventListener('click',()=>perform(async()=>{await call('logout',{});verified=false;expiry=0;el('email-form').hidden=false;el('code-form').hidden=true;el('sign-out').hidden=true;el('owner-code').value='';status.textContent='Signed out securely.';}));
+ setInterval(()=>{if(verified&&Date.now()>=expiry){verified=false;expiry=0;el('email-form').hidden=false;el('code-form').hidden=true;el('sign-out').hidden=true;status.textContent='Your email session has expired. Request a new code to sign in.';}controls();},1000);
+ window.addEventListener('pagehide',()=>{el('owner-code').value='';});
+ (async()=>{try{const r=await fetch('/api/config',{cache:'no-store'});if(!r.ok)throw Error();const c=await r.json();ready=c.emailLoginEnabled===true;if(!ready){status.textContent=errors.email_delivery_not_configured;return;}try{signedIn(await call('session'));}catch{status.textContent='Send a six-digit sign-in code to your owner email.';}}catch{status.textContent=errors.authentication_unavailable;}finally{controls();}})();
+})();

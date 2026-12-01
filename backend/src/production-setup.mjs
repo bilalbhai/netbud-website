@@ -1,6 +1,7 @@
 import {supabaseRepository} from './repository.mjs';
 import {networkKey} from './core.mjs';
 import {PRODUCTION_PROJECT} from './environment.mjs';
+import {emailLoginReady,ownerEmailApi} from './owner-email.mjs';
 export function productionSetup(env,request){
  return env.ENVIRONMENT==='production'&&env.PRODUCTION_AUTH_SETUP_APPROVED==='true'
  &&env.SUPABASE_PROJECT_REF===PRODUCTION_PROJECT&&env.SUPABASE_URL===`https://${PRODUCTION_PROJECT}.supabase.co`
@@ -9,11 +10,12 @@ export function productionSetup(env,request){
  &&/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY||'')
  &&Boolean(env.SUPABASE_SERVICE_ROLE_KEY)&&typeof env.RATE_LIMIT_HMAC_SECRET==='string'&&env.RATE_LIMIT_HMAC_SECRET.length>=32;
 }
-export async function setupApi(request,env,{repo}={}){
+export async function setupApi(request,env,{repo,fetcher}={}){
  const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
  if(!productionSetup(env,request))return reply(404,{error:'not_found'});
+ if(new URL(request.url).pathname.startsWith('/api/owner-email/'))return ownerEmailApi(request,env,{repo,fetcher});
  if(request.method!=='GET')return reply(405,{error:'method_not_allowed'});
- if(new URL(request.url).pathname==='/api/config')return reply(200,{supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
+ if(new URL(request.url).pathname==='/api/config')return reply(200,{supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,emailLoginEnabled:emailLoginReady(env)});
  try{
   repo ||=supabaseRepository(env);
   const network=request.headers.get('CF-Connecting-IP');if(!network)return reply(503,{ready:false});

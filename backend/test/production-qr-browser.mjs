@@ -3,7 +3,8 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
-const html=await readFile(new URL('../public/production-setup.html',import.meta.url),'utf8');
+// Retain coverage of the shared optional TOTP module without restoring enrolment on production email login.
+const html='<!doctype html><html><head><script src="/admin/staff-auth.js" defer></script><script src="/admin/setup/setup.js" defer></script></head><body><form id="login-form"><label for="staff-email">Staff email</label><input id="staff-email"><label for="staff-password">Password</label><input id="staff-password" type="password"><div id="staff-code-section" hidden><img id="enrol-qr" hidden><p id="enrol-secret"></p><input id="staff-code"></div><button id="login-button">Continue securely</button></form><p id="status"></p></body></html>';
 const auth=(await readFile(new URL('../public/staff-auth.js',import.meta.url),'utf8')).replaceAll('/api/staging/config','/api/config');
 const server=http.createServer((q,r)=>{
  r.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; connect-src 'self' https://synthetic.supabase.co; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'");
