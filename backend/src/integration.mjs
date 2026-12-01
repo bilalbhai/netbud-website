@@ -8,6 +8,7 @@ import {DurableOtpDelivery,ResendSender,dispatchLaunchMail,handleResendWebhook} 
 import {fail} from './core.mjs';
 import {createStripe} from './stripe.mjs';
 import {runtime} from './environment.mjs';
+import {createCustomerAuth} from './customer-auth.mjs';
 const unavailable=()=>Response.json({error:'staging_disabled'},{status:503,headers:{'Cache-Control':'no-store'}});
 function publishable(value){if(typeof value!=='string')return false;if(value.startsWith('sb_publishable_'))return true;try{return JSON.parse(atob(value.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).role==='anon';}catch{return false;}}
 export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}={}){
@@ -19,10 +20,11 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  const allowed=new Set((env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
  const allowEmail=email=>/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)&&(testOnly?(email.endsWith('.test')||allowed.has(email)):!email.endsWith('.test'));
  if(guests&&(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname||!env.OTP_TRANSPORT_KEY_HEX||!env.OTP_HMAC_SECRET))return unavailable;
- const tracking=guests?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,productionOnly:!testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
+ const tracking=guests&&testOnly?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
  const guard=guests?(botGuard||createTurnstile({repo,secret:env.TURNSTILE_SECRET_KEY,hostname:origin.hostname,fetcher})):null;
  const admin=createAdmin({repo,authenticate:staff,origin:origin.origin});
- const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly});
+ const customerAuth=!testOnly?createCustomerAuth({env,repo,fetcher}):null;
+ const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth});
  const stripe=createStripe({env,repo,authenticate:staff,fetcher});
  return async(request,network)=>{
   const url=new URL(request.url);if(url.origin!==origin.origin)return new Response(null,{status:404});

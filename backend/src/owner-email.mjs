@@ -43,13 +43,14 @@ export async function ownerEmailApi(request,env,{repo,fetcher=fetch}={}){
   if(!reader)return reply(400,{error:'invalid_input'});
   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1024){await reader.cancel();return reply(400,{error:'invalid_input'});}raw+=new TextDecoder().decode(value);}
   let data;try{data=JSON.parse(raw);}catch{return reply(400,{error:'invalid_input'});}
-  if(!data||Array.isArray(data)||typeof data.email!=='string'||Object.keys(data).some(k=>!['email',...(action==='verify'?['code']:[])].includes(k)))return reply(400,{error:'invalid_input'});
+  if(!data||Array.isArray(data)||typeof data.email!=='string'||Object.keys(data).some(k=>!['email',...(action==='verify'?['code']:['captchaToken'])].includes(k)))return reply(400,{error:'invalid_input'});
   // Fixed recipient and existing UUID: email matching never provisions a role or a new account.
   if(data.email.trim().toLowerCase()!==owner)return reply(400,{error:'owner_email_required'});
   const emailId=await networkKey(owner,env.RATE_LIMIT_HMAC_SECRET);
   if(action==='request'){
    for(const [s,max,seconds] of [['send:'+emailId,1,60],['send-hour:'+emailId,5,3600],['send-network:'+networkId,5,3600],['send-global',100,86400]])if(!await limit(s,max,seconds))return reply(429,{error:'too_many_attempts'});
-   const r=await call('otp',{email:owner,create_user:false});
+   if(env.CUSTOMER_AUTH_CAPTCHA_VERIFIED==='true'&&(typeof data.captchaToken!=='string'||!data.captchaToken||data.captchaToken.length>2048))return reply(403,{error:'bot_verification_required'});
+   const r=await call('otp',{email:owner,create_user:false,...(env.CUSTOMER_AUTH_CAPTCHA_VERIFIED==='true'?{gotrue_meta_security:{captcha_token:data.captchaToken}}:{})});
    if(!r.ok)return reply(r.status===429?429:503,{error:r.status===429?'too_many_attempts':'email_delivery_unavailable'});
    return reply(200,{requested:true,retryAfter:60});
   }

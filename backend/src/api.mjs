@@ -1,6 +1,6 @@
 import {ApiError,fail,keys,uuid,validateOrder,digest,networkKey} from './core.mjs';
 // Fetch-compatible core for a future Pages Function. No production route is installed in Phase B.
-export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,log=()=>{}}) {
+export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,customerAuth=null,log=()=>{}}) {
   return async function handle(request,networkIdentity) {
     const requestId=crypto.randomUUID();
     const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Request-ID':requestId,'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
@@ -33,8 +33,12 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
       }
       if(path==='/api/test/orders'&&request.method==='POST') {
         const input=validateOrder(await body(),allowEmail), id=uuid(request.headers.get('idempotency-key'));
-        const result=await repo.rpc('netbud_create',{p_body:input,p_key:id,p_hash:await digest(JSON.stringify(input))});
-        return reply(result.replayed?200:201,{...result,test_only:testOnly,email_delivery:testOnly?'mock_pending':'queued'});
+        const customer=!testOnly&&customerAuth?await customerAuth.identity(request):null;
+        if(!testOnly&&(!customer||customer.email!==input.customer.email))fail(401,'email_verification_required');
+        const args={p_body:input,p_key:id,p_hash:await digest(JSON.stringify(input))};
+        const result=customer?await repo.rpc('netbud_customer_create',{p_user:customer.user,p_session:customer.session,p_hash:customer.hash,p_email:customer.email,p_body:input,p_key:id,p_request_hash:args.p_hash}):await repo.rpc('netbud_create',args);
+        const response=reply(result.replayed?200:201,{...result,test_only:testOnly,email_delivery:testOnly?'mock_pending':'queued'});
+        return customer?customerAuth.decorate(response,customer):response;
       }
       const match=/^\/api\/staff\/orders\/([^/]+)(\/artwork)?$/.exec(path);
       if(match) {

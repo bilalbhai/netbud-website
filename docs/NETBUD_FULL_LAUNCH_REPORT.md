@@ -1,5 +1,11 @@
 # NetBud full launch execution report
 
+## Current checkpoint — 1 December 2026
+
+Production preview now hosts native six-digit, passwordless **customer** email login, separate customer sessions/order-ownership checks, and verified Supabase SMTP with approved invisible bot protection. Reviewed customer migration 022 applied; owner/admin AAL2 restrictions remain unchanged and MFA setup is paused. 300 backend / 101 website / 428 growth checks passed, plus five-width mocked customer browser checks and actual hosted anonymous/CSRF/private-route rejection checks. Customer end-to-end acceptance still needs a non-admin owner-controlled inbox. **Real order intake, live Stripe payments, uploads and sensitive owner actions remain disabled** pending their separate production acceptance. Live marketing/custom-domain routing remains unchanged. See [actual customer implementation and verification](ordering/CUSTOMER_PASSWORDLESS_REPORT.md).
+
+The sections below retain historical launch evidence; this checkpoint supersedes their older infrastructure/authentication status.
+
 ## Latest outcome — 30 November 2026 Stripe migration
 
 **Final successful post-rotation result:** current-secret staging deployment **`04e09b12-27a5-4863-b79f-aa3ff389781c`** is hosted. Existing Stripe event delivered at **13:51:39 Sydney**, **HTTP200 / Delivered**, `{"received":true}`. Final Supabase counts: **one TEST receipt/event, zero real payments**; existing paid attempt and Revolut history preserved. No new charge. Forged signatures/unauthenticated checkout are401; public intake/private source404. This supersedes the preceding post-rotation401. Owner handled secret expiry/entry; Codex did not reveal or retain the new secret.
