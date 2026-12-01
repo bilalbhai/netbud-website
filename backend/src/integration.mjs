@@ -9,6 +9,7 @@ import {fail} from './core.mjs';
 import {createStripe} from './stripe.mjs';
 import {runtime} from './environment.mjs';
 import {createCustomerAuth} from './customer-auth.mjs';
+import {createLiveStripe} from './stripe-live.mjs';
 const unavailable=()=>Response.json({error:'staging_disabled'},{status:503,headers:{'Cache-Control':'no-store'}});
 function publishable(value){if(typeof value!=='string')return false;if(value.startsWith('sb_publishable_'))return true;try{return JSON.parse(atob(value.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).role==='anon';}catch{return false;}}
 export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}={}){
@@ -23,10 +24,10 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  if(guests&&(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname||(testOnly&&(!env.OTP_TRANSPORT_KEY_HEX||!env.OTP_HMAC_SECRET))))return unavailable;
  const tracking=guests&&testOnly?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
  const guard=guests?(botGuard||createTurnstile({repo,secret:env.TURNSTILE_SECRET_KEY,hostname:origin.hostname,fetcher})):null;
- const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin}):null;
+ const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin,livePayments:!testOnly&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'}):null;
  const customerAuth=!testOnly?createCustomerAuth({env,repo,fetcher}):null;
  const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth});
- const stripe=createStripe({env,repo,authenticate:staff,fetcher});
+ const stripe=testOnly?createStripe({env,repo,authenticate:staff,fetcher}):createLiveStripe({env,repo,customerAuth,fetcher});
  return async(request,network)=>{
   const url=new URL(request.url);if(url.origin!==origin.origin)return new Response(null,{status:404});
   // Do not let a separately approved customer deployment activate staff APIs,
@@ -38,7 +39,7 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
   if(url.pathname==='/api/email/events')return handleResendWebhook(request,{repo,secret:env.RESEND_WEBHOOK_SECRET,enabled:env.EMAIL_WEBHOOK_APPROVED==='true'});
   if(['/api/staging/config','/api/config'].includes(url.pathname)&&request.method==='GET'){
    if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(env.SUPABASE_URL||'')||!publishable(env.SUPABASE_PUBLISHABLE_KEY))return unavailable();
-   return Response.json({supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,turnstileSiteKey:env.TURNSTILE_SITE_KEY||null,guests},{headers:{'Cache-Control':'no-store'}});
+   return Response.json({supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,turnstileSiteKey:env.TURNSTILE_SITE_KEY||null,guests,paymentsEnabled:!testOnly&&guests&&env.STRIPE_LIVE_APPROVED==='true'&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'&&env.PAYMENTS_MODE==='live'},{headers:{'Cache-Control':'no-store'}});
   }
   if(url.pathname.startsWith('/api/admin/session/'))return new Response(null,{status:404});
   if(url.pathname.startsWith('/api/admin/'))return api(request,network);
@@ -52,6 +53,6 @@ export async function runOperations(env,{repo,fetcher=fetch}={}){
  repo ||=supabaseRepository(env,fetcher);const maintenance=await repo.rpc('netbud_maintenance');
  if(env.TRANSACTIONAL_EMAIL_ENABLED!=='true'||env.EMAIL_DOMAIN_VERIFIED!=='true'||env.EMAIL_OWNER_APPROVED!=='true')return {maintenance,email:'disabled'};
  const sender=new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:env.RESEND_API_KEY,publicRecipients:!deployment.testOnly&&deployment.guests,allowedRecipients:(env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(x=>x.trim()).filter(Boolean),fetcher});
- let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true}))attempts++;
+ let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true,publicOrigin:deployment.testOnly?undefined:deployment.origin.origin}))attempts++;
  return {maintenance,attempts};
 }

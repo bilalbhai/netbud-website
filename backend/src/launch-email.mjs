@@ -27,6 +27,7 @@ export class DurableOtpDelivery {
  }
 }
 const titles={order_received:'Order received',order_accepted:'Order accepted',order_cancelled:'Order cancelled',quote_prepared:'Quote prepared',request_payment:'Payment instructions',request_artwork:'Artwork requested',order_update:'Order update',tracking_details:'Dispatch and tracking',artwork_retention:'Artwork retention notice',email_otp:'Your verification code'};
+Object.assign(titles,{owner_order_received:'New order to review',order_completed:'Order completed',payment_received:'Payment received',owner_payment_received:'Verified payment to review',payment_refunded:'Refund recorded',payment_dispute:'Payment review required'});
 export function renderMail(message,context,code){
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';
@@ -36,15 +37,22 @@ export function renderMail(message,context,code){
   text=`Your NetBud verification code is ${code}. It expires five minutes after the request. Do not share it. If you did not request this, ignore this email.`;
  }else{
   if(!ref)throw Error('Missing order context');
-  if(message.message_type==='order_received')text='Order received — payment instructions will be provided after review.';
+  if(message.message_type==='order_received')text=context.production?'Your order has been recorded. Custom quotes, artwork and production remain subject to review. Payment status is recorded separately.':'Order received — payment instructions will be provided after review.';
   else if(message.message_type==='order_accepted')text='NetBud has accepted your order. Payment and artwork requirements still apply.';
   else if(message.message_type==='order_cancelled')text='This order has been cancelled. Please contact NetBud if you have questions. This notification does not confirm a refund or movement of funds.';
   else if(message.message_type==='quote_prepared'){
    if(!context.quote)throw Error('Missing prepared quote');
    text=`Quote version ${context.quote.version}: A$${(context.quote.amount_cents/100).toFixed(2)}\n${context.quote.scope}\nValid until ${context.quote.valid_until}. This is a prepared quote, not evidence of your approval or payment.`;
-  }else if(message.message_type==='artwork_retention')text='Your temporary artwork is scheduled for deletion 90 days after completion, and no sooner than seven days after this notice is delivered. Contact sales@netbud.com.au if you need a copy or have an unresolved issue. Required financial records are retained separately.';
+  }else if(['payment_received','owner_payment_received','payment_refunded','payment_dispute'].includes(message.message_type)){
+   const p=context.payment;if(p?.verified!==true||!Number.isSafeInteger(p.amount_cents)||p.amount_cents<1)throw Error('Missing verified financial context');
+   const amount=new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(p.amount_cents/100);
+   text=message.message_type==='payment_refunded'?`Stripe reports a completed refund of ${amount}. Bank processing times may apply.`:message.message_type==='payment_dispute'?`Stripe reports a dispute for ${amount}. Payment and fulfilment are on hold pending owner review.`:`A payment of ${amount} has been independently verified with Stripe. Order acceptance and artwork/production checks still apply. This acknowledgement is not a tax invoice.`;
+  }else if(message.message_type==='owner_order_received')text='A new customer order has been recorded and needs review. Confirm its requirements and payment state in the authorised NetBud workspace before accepting or starting work.';
+  else if(message.message_type==='order_completed')text='NetBud has marked your order completed. View its recorded progress and any supplied tracking in your account. Contact NetBud if you need assistance.';
+  else if(message.message_type==='artwork_retention')text='Your temporary artwork is scheduled for deletion 90 days after completion, and no sooner than seven days after this notice is delivered. Contact sales@netbud.com.au if you need a copy or have an unresolved issue. Required financial records are retained separately.';
   else {if(!context.draft?.body)throw Error('Owner-prepared message required');text=context.draft.body;}
-  text=`Order ${ref}\n\n${text}\n\nView recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.`;
+  const account=context.production&&['https://netbud.com.au/account/','https://www.netbud.com.au/account/','https://netbud-production.pages.dev/account/'].includes(context.account_url)?context.account_url:null;
+  text=`Order ${ref}\n\n${text}\n\n`+(account?`View the recorded order in your NetBud account: ${account}`:context.production?'View your recorded order through your NetBud account when available.':'View recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.');
  }
  return {to:message.recipient,subject:`NetBud | ${title}${ref?' | '+ref:''}`,text};
 }
@@ -73,7 +81,7 @@ export class ResendSender {
   return {outcome:r.status>=500||r.ok?'uncertain':'failed'};
  }
 }
-export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false}){
+export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false,publicOrigin}){
  if(!enabled)return false;
  const m=await repo.rpc('netbud_launch_claim');if(!m)return false;
  let result;
@@ -82,7 +90,7 @@ export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false
   const context=await repo.rpc('netbud_launch_context',{p_id:m.id,p_lease:m.lease_token});
   // Recheck challenge/lease at the last database boundary before the external call.
   if(context===null)result={outcome:'failed'};
-  else result=await sender.send(renderMail(m,context,code),'netbud-'+m.id);
+  else result=await sender.send(renderMail(m,{...context,...(publicOrigin?{account_url:publicOrigin+'/account/'}:{})},code),'netbud-'+m.id);
  }catch{result={outcome:'failed'};}
  await repo.rpc('netbud_launch_finish',{p_id:m.id,p_lease:m.lease_token,p_outcome:result.outcome,p_provider:result.id||null});
  return true;

@@ -7,24 +7,26 @@ function stripeUrl(value,session,testOnly=true){let u;try{u=new URL(value);}catc
  if(u.protocol!=='https:'||u.hostname!=='checkout.stripe.com'||u.port||u.username||u.password||!['/c/pay/','/g/pay/'].some(prefix=>u.pathname===prefix+ref(session,testOnly?'cs_test_':'cs_live_')))fail(502,'invalid_provider_response');return u.href;}
 export const NETBUD_STRIPE_ACCOUNT='acct_1Uh6iOJKlTLBGseb';
 class StripeMerchant {
- constructor(env,fetcher,testOnly){
-  this.testOnly=testOnly;this.origin=env.APP_ORIGIN;
+ constructor(env,fetcher,testOnly,readOnly=false){
+  this.testOnly=testOnly;this.origin=env.APP_ORIGIN;this.readOnly=readOnly;
   if(testOnly){
    if(env.ENVIRONMENT!=='staging'||env.STRIPE_TEST_APPROVED!=='true'||!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(env.APP_ORIGIN||''))fail(503,'stripe_test_not_configured');
    if(!/^(?:sk|rk)_test_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))fail(503,'stripe_test_key_required');
   }else{
-   if(env.ENVIRONMENT!=='production'||env.STRIPE_LIVE_APPROVED!=='true'||env.PAYMENTS_MODE!=='live'||env.BUSINESS_CONFIGURATION_VERIFIED!=='true'||env.STRIPE_ACCOUNT_ID!==NETBUD_STRIPE_ACCOUNT||!['https://netbud.com.au','https://www.netbud.com.au','https://netbud-production.pages.dev'].includes(env.APP_ORIGIN))fail(503,'stripe_live_not_configured');
+   if(env.ENVIRONMENT!=='production'||env.STRIPE_ACCOUNT_ID!==NETBUD_STRIPE_ACCOUNT||!['https://netbud.com.au','https://www.netbud.com.au','https://netbud-production.pages.dev'].includes(env.APP_ORIGIN))fail(503,'stripe_live_not_configured');
+   if(readOnly?env.STRIPE_WEBHOOK_APPROVED!=='true':env.STRIPE_LIVE_APPROVED!=='true'||env.PAYMENTS_MODE!=='live'||env.BUSINESS_CONFIGURATION_VERIFIED!=='true')fail(503,'stripe_live_not_configured');
    if(!/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))fail(503,'stripe_live_key_required');
    // Explicit seller review is required; an absent tax registration is not a
    // reviewed instruction to charge GST or to classify a sale as GST-free.
-   if(!['not_registered','verified_stripe_tax'].includes(env.STRIPE_TAX_MODE))fail(503,'stripe_tax_review_required');
+   if(!readOnly&&!['not_registered','verified_stripe_tax'].includes(env.STRIPE_TAX_MODE))fail(503,'stripe_tax_review_required');
   }
   this.taxMode=testOnly?'verified_stripe_tax':env.STRIPE_TAX_MODE;
   this.key=env.STRIPE_SECRET_KEY;this.fetcher=fetcher.bind(globalThis);
  }
  async request(path,form,key){
+  if(this.readOnly&&form)fail(403,'provider_read_only');
   const sessionPrefix=this.testOnly?'cs_test_':'cs_live_';
-  if(!new RegExp('^(?:checkout/sessions(?:/'+sessionPrefix+'[A-Za-z0-9]+)?|payment_intents/pi_[A-Za-z0-9]+|charges/ch_[A-Za-z0-9]+|refunds\\?payment_intent=pi_[A-Za-z0-9]+&limit=100|balance|account|tax/settings|tax/registrations\\?status=active&limit=100)$').test(path))fail(400,'invalid_provider_path');
+  if(!new RegExp('^(?:checkout/sessions(?:/'+sessionPrefix+'[A-Za-z0-9]+)?|payment_intents/pi_[A-Za-z0-9]+|charges/ch_[A-Za-z0-9]+|disputes/du_[A-Za-z0-9]+|refunds\\?payment_intent=pi_[A-Za-z0-9]+&limit=100|balance|account|tax/settings|tax/registrations\\?status=active&limit=100)$').test(path))fail(400,'invalid_provider_path');
   if(form&&path!=='checkout/sessions')fail(400,'invalid_provider_path');
   let r;try{r=await this.fetcher(BASE+path,{method:form?'POST':'GET',redirect:'manual',headers:{Authorization:'Bearer '+this.key,'Stripe-Version':STRIPE_API_VERSION,...(form?{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{}),signal:AbortSignal.timeout(10000)});}
   catch(error){const e=Object.assign(new Error('provider_outcome_uncertain'),{status:503,code:'provider_outcome_uncertain',diagnostic:['TimeoutError','AbortError'].includes(error?.name)?'transport_timeout':'transport_error'});throw e;}
@@ -53,6 +55,7 @@ class StripeMerchant {
   }
  }
  async create(attempt,origin){
+  if(this.readOnly)fail(403,'provider_read_only');
   if(!this.testOnly){if(origin!==this.origin)fail(400,'origin_denied');if(!Number.isSafeInteger(attempt.amount_cents)||attempt.amount_cents<1||attempt.amount_cents>100000000)fail(400,'invalid_payment_amount');uuid(attempt.id);uuid(attempt.order_id);await this.verifyAccount({forCheckout:true});}
   const form=new URLSearchParams({mode:'payment',ui_mode:'hosted_page',integration_identifier:'netbud_hosted_bnacyqsm','allowed_payment_method_types[0]':'card',success_url:origin+'/payment/success/',cancel_url:origin+'/payment/cancel/',client_reference_id:attempt.id,
    'line_items[0][price_data][currency]':'aud','line_items[0][price_data][unit_amount]':String(attempt.amount_cents),'line_items[0][price_data][product_data][name]':'NetBud accepted order payment','line_items[0][quantity]':'1',
@@ -68,25 +71,27 @@ class StripeMerchant {
   if(!this.testOnly)await this.verifyAccount();
   const s=await this.request('checkout/sessions/'+ref(attempt.checkout_session,this.testOnly?'cs_test_':'cs_live_'));this.validateSession(s,attempt);
   const pid=typeof s.payment_intent==='string'?s.payment_intent:s.payment_intent?.id;
-  let pi=null,refunds=0;
+  let pi=null,refunds=0;const succeededRefunds=[];
   if(pid){pi=await this.request('payment_intents/'+ref(pid,'pi_'));if(pi.id!==pid||pi.livemode!==!this.testOnly||pi.currency!=='aud'||pi.amount!==attempt.amount_cents||pi.metadata?.netbud_payment_attempt!==attempt.id||pi.metadata?.netbud_order!==attempt.order_id)fail(409,'payment_mismatch');}
   let state=s.status==='expired'?'expired':s.status==='open'?'open':'pending';
   if(s.payment_status==='paid'){
    if(!pi||pi.status!=='succeeded'||pi.amount_received!==attempt.amount_cents)fail(409,'payment_mismatch');state='paid';
    const list=await this.request('refunds?payment_intent='+ref(pid,'pi_')+'&limit=100');
    if(!Array.isArray(list.data)||list.has_more!==false||list.data.length>100)fail(503,'refund_verification_incomplete');
-   const seen=new Set();for(const r of list.data){ref(r.id,'re_');if(seen.has(r.id)||r.payment_intent!==pid||r.currency!=='aud'||!Number.isSafeInteger(r.amount)||r.amount<1)fail(409,'payment_mismatch');seen.add(r.id);if(r.status==='succeeded')refunds+=r.amount;}
+   const seen=new Set();for(const r of list.data){ref(r.id,'re_');if(seen.has(r.id)||r.payment_intent!==pid||r.currency!=='aud'||!Number.isSafeInteger(r.amount)||r.amount<1)fail(409,'payment_mismatch');seen.add(r.id);if(r.status==='succeeded'){refunds+=r.amount;succeededRefunds.push({id:r.id,payment_intent:pid,currency:'aud',amount:r.amount,status:'succeeded'});}}
    if(refunds>attempt.amount_cents)fail(409,'payment_mismatch');if(refunds===attempt.amount_cents)state='refunded';
   }else if(s.status==='complete'&&pi&&['canceled','requires_payment_method'].includes(pi.status))state='failed';
   if(!['open','complete','expired'].includes(s.status)||!['paid','unpaid','no_payment_required'].includes(s.payment_status))fail(502,'invalid_provider_response');
-  return{attempt_id:attempt.id,checkout_session:s.id,amount_total:s.amount_total,currency:s.currency,livemode:!this.testOnly,metadata:s.metadata,state,refunded_cents:refunds,
+  return{attempt_id:attempt.id,checkout_session:s.id,amount_total:s.amount_total,currency:s.currency,livemode:!this.testOnly,metadata:s.metadata,state,refunded_cents:refunds,refunds:succeededRefunds,
    ...(pi?{payment_intent:pi.id,payment_intent_status:pi.status,payment_intent_amount:pi.amount_received,payment_intent_currency:pi.currency}:{})};
  }
 }
 export class StripeTest extends StripeMerchant {constructor(env,fetcher=fetch){super(env,fetcher,true);}}
-// This adapter is deliberately not wired to public routes until its production
-// ledger, seller review, recovery and hosted acceptance gates have passed.
+// Separate production orchestration adds ledger/customer authorisation gates.
+// New charges remain closed until seller/recovery/hosted acceptance is approved.
 export class StripeLive extends StripeMerchant {constructor(env,fetcher=fetch){super(env,fetcher,false);}}
+// Verification keeps working when new charges are paused; this type cannot POST.
+export class StripeLiveReader extends StripeMerchant {constructor(env,fetcher=fetch){super(env,fetcher,false,true);}}
 async function verifyStripeEvent(request,secrets,now,livemode){
  const parts=(request.headers.get('stripe-signature')||'').split(',').map(x=>x.trim().split('='));
  const times=parts.filter(([k])=>k==='t').map(([,v])=>v),signatures=parts.filter(([k])=>k==='v1').map(([,v])=>v);

@@ -12,13 +12,14 @@ export function runtime(env){
  const hosts=['netbud.com.au','www.netbud.com.au','netbud-production.pages.dev'];
  if(!hosts.includes(origin.hostname)||env.SUPABASE_URL!==`https://${PRODUCTION_PROJECT}.supabase.co`||env.SUPABASE_PROJECT_REF!==PRODUCTION_PROJECT)return null;
  if(!env.SUPABASE_SERVICE_ROLE_KEY||!env.SUPABASE_PUBLISHABLE_KEY||typeof env.RATE_LIMIT_HMAC_SECRET!=='string'||env.RATE_LIMIT_HMAC_SECRET.length<32)return null;
- const prerequisites=['PRODUCTION_DATABASE_VERIFIED','PRODUCTION_AUTH_VERIFIED','RECOVERY_VERIFIED'];
+ const prerequisites=['PRODUCTION_DATABASE_VERIFIED','RECOVERY_VERIFIED'];
  if(!prerequisites.every(name=>yes(env[name])))return null;
  const admin=yes(env.PRODUCTION_ADMIN_APPROVED),guests=yes(env.PRODUCTION_GUEST_APPROVED);
  // Customer assurance is separate from staff assurance. This never opens an
  // admin route: the entry point and integration enforce the admin gate below.
  if(!admin&&!guests)return null;
- if(guests&&!['CUSTOMER_AUTH_APPROVED','PRODUCTION_EMAIL_LOGIN_APPROVED','CUSTOMER_AUTH_CAPTCHA_VERIFIED'].every(name=>yes(env[name])))return null;
+ if(admin&&!yes(env.PRODUCTION_AUTH_VERIFIED))return null;
+ if(guests&&!['PRODUCTION_CUSTOMER_AUTH_VERIFIED','CUSTOMER_AUTH_APPROVED','PRODUCTION_EMAIL_LOGIN_APPROVED','CUSTOMER_AUTH_CAPTCHA_VERIFIED'].every(name=>yes(env[name])))return null;
  if(guests&&(!['BUSINESS_CONFIGURATION_VERIFIED','TRANSACTIONAL_EMAIL_ENABLED','EMAIL_DOMAIN_VERIFIED','EMAIL_OWNER_APPROVED','EMAIL_DELIVERY_VERIFIED','TURNSTILE_VERIFIED'].every(name=>yes(env[name]))||!env.RESEND_API_KEY||!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname))return null;
  return {environment:'production',origin,guests,admin,testOnly:false};
 }

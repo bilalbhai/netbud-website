@@ -1,6 +1,7 @@
 import {fail,keys,text,uuid,digest} from './core.mjs';
 const fields={accept:['order_id'],reject:['order_id'],assign:['order_id','staff_id'],staff_permission:['staff_id','role','active'],invite:['email','role'],note:['order_id','note'],quote_draft:['order_id','item_id','amount_cents','deposit_cents','scope','milestones','validity_days'],quote_prepare:['order_id','version_id'],quote_accept:['order_id','version_id','evidence'],manual_payment:['order_id','item_id','amount_cents','kind','evidence','verified'],refund_approve:['order_id','amount_cents','reason'],production:['order_id','item_id','status'],complete:['order_id'],shipment:['order_id','shipment_id','status','tracking','dispatch_date','notes','items','pickup_confirmed'],enquiry_intake:['source','type','fields'],enquiry_assign:['enquiry_id','staff_id'],enquiry_status:['enquiry_id','status'],draft_email:['order_id','message'],request_artwork:['order_id','message'],request_payment:['order_id','message'],order_update:['order_id','message'],tracking_details:['order_id','message']};
 Object.assign(fields,{retention_hold:['order_id','hold','reason'],retention_record:['order_id','evidence','verified'],refund_record:['order_id','approval_id','evidence','verified'],proof_prepare:['order_id','item_id','manifest','reference','reviewed'],proof_approve:['order_id','item_id','proof_id','reply_hash','from_email','evidence','received_at','verified']});
+fields.dispute_review=['order_id','dispute','event_reference','evidence','verified'];
 export function validateAdmin(action,value){
  if(!fields[action])fail(400,'invalid_input');keys(value,fields[action]);
  for(const [key,v] of Object.entries(value)){
@@ -18,10 +19,11 @@ export function validateAdmin(action,value){
  if(action==='enquiry_intake'){keys(value.fields,['name','email','phone','message']);text(value.fields.name,1,120);text(value.fields.message,1,2000);if(value.fields.phone!==undefined)text(value.fields.phone,0,30);if(!/^[^\s@]+@[^\s@]+\.test$/.test(value.fields.email))fail(400,'test_email_required');if(!/^https:\/\//.test(value.source))fail(400,'invalid_input');}
  if(action==='proof_prepare'){if(!Array.isArray(value.manifest)||value.manifest.length<1||value.manifest.length>5)fail(400,'invalid_input');for(const m of value.manifest){keys(m,['design','sha256','reference']);if(!Number.isInteger(m.design)||m.design<1||m.design>5||!/^[a-f0-9]{64}$/.test(m.sha256))fail(400,'invalid_input');text(m.reference,5,500);}}
  if(action==='proof_approve'&&(!/^[a-f0-9]{64}$/.test(value.reply_hash)||!Number.isFinite(Date.parse(value.received_at))))fail(400,'invalid_input');
+ if(action==='dispute_review'&&(!/^du_[A-Za-z0-9]+$/.test(value.dispute||'')||!/^evt_[A-Za-z0-9]+$/.test(value.event_reference||'')))fail(400,'invalid_input');
  return value;
 }
 export function csv(rows){const cell=v=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const columns=rows.length?Object.keys(rows[0]):['id','created_at_sydney','customer_name','email','phone','effective_total','received','outstanding','status'];return [columns.map(cell).join(','),...rows.map(row=>columns.map(k=>cell(row[k])).join(','))].join('\r\n');}
-export function createAdmin({repo,authenticate,origin,localSession=null}){
+export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false}){
  return async({request,body,reply})=>{
  const u=new URL(request.url),path=u.pathname;
  if(localSession&&path.startsWith('/api/admin/session/')){if(!await repo.rpc('netbud_rate',{p_key:'admin-session:'+await digest(request.headers.get('user-agent')||'local'),p_max:20,p_seconds:600}))fail(429,'rate_limited');return localSession.route({request,body,reply});}
@@ -39,13 +41,15 @@ export function createAdmin({repo,authenticate,origin,localSession=null}){
  if(query.id)uuid(query.id);if(query.page&&!/^\d+$/.test(query.page))fail(400,'invalid_input');if(query.size&&!/^\d+$/.test(query.size))fail(400,'invalid_input');
  if(resource==='export'&&(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600))fail(403,'fresh_mfa_required');
  const data=await repo.rpc('netbud_admin_read',{p_actor:identity.id,p_resource:resource,p_query:query});
- if(resource==='order'&&(await repo.rpc('netbud_staff',{p_actor:identity.id}))==='owner'){data.manual_proofs=await repo.rpc('netbud_manual_history',{p_actor:identity.id,p_order:query.id});data.manual_retention=await repo.rpc('netbud_manual_retention_status',{p_actor:identity.id,p_order:query.id});}
+ if(resource==='order'&&(await repo.rpc('netbud_staff',{p_actor:identity.id}))==='owner'){data.manual_proofs=await repo.rpc('netbud_manual_history',{p_actor:identity.id,p_order:query.id});data.manual_retention=await repo.rpc('netbud_manual_retention_status',{p_actor:identity.id,p_order:query.id});if(livePayments)data.stripe_live=await repo.rpc('netbud_stripe_live_history',{p_actor:identity.id,p_order:query.id});}
  if(resource==='export'){const r=new Response(csv(data),{headers:{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','Content-Disposition':'attachment; filename="netbud-financial-page.csv"','X-Content-Type-Options':'nosniff'}});return r;}
  if(resource==='session'&&localSession)data.csrf=await localSession.csrfValue(request);
+ if(resource==='session')data.livePaymentsEnabled=livePayments;
  return reply(200,data);
  }
  if(request.method==='POST'&&path==='/api/admin/action'){
  const v=await body();keys(v,['action','data']);validateAdmin(v.action,v.data);const key=uuid(request.headers.get('idempotency-key'));
+ if(v.action==='dispute_review'){if(!livePayments)fail(404,'not_found');return reply(200,await repo.rpc('netbud_stripe_dispute_review',{p_actor:identity.id,p_data:v.data,p_key:key,p_hash:await digest(JSON.stringify(v))}));}
  return reply(200,await repo.rpc(v.action.startsWith('proof_')?'netbud_manual_proof':v.action.startsWith('retention_')?'netbud_manual_retention':v.action==='refund_record'?'netbud_record_refund':'netbud_admin_write',{p_actor:identity.id,...(v.action==='refund_record'?{}:{p_action:v.action}),p_data:v.data,p_key:key,p_hash:await digest(JSON.stringify(v))}));
  }
  fail(404,'not_found');

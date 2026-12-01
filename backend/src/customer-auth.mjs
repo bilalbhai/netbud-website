@@ -42,7 +42,9 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    const network=request.headers.get('CF-Connecting-IP');if(!network)bad(503,'authentication_unavailable');
    const hash=await networkKey(network,env.RATE_LIMIT_HMAC_SECRET),limit=(label,max,seconds)=>repo.rpc('netbud_rate',{p_key:'customer-auth:'+label,p_max:max,p_seconds:seconds});
    if(!await limit('network:'+hash,60,300)||!await limit('global',5000,86400))bad(429,'rate_limited');
-   if(action==='config')return response(200,{enabled:true,turnstileSiteKey:env.TURNSTILE_SITE_KEY});
+   if(action==='config')return response(200,{enabled:true,turnstileSiteKey:env.TURNSTILE_SITE_KEY,
+    orderingEnabled:env.PRODUCTION_GUEST_APPROVED==='true'&&env.PRODUCTION_CUSTOMER_AUTH_VERIFIED==='true'&&env.RECOVERY_VERIFIED==='true'&&env.BUSINESS_CONFIGURATION_VERIFIED==='true',
+    paymentsEnabled:env.PRODUCTION_GUEST_APPROVED==='true'&&env.PRODUCTION_CUSTOMER_AUTH_VERIFIED==='true'&&env.RECOVERY_VERIFIED==='true'&&env.BUSINESS_CONFIGURATION_VERIFIED==='true'&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'&&env.STRIPE_LIVE_APPROVED==='true'&&env.PAYMENTS_MODE==='live'});
    async function read(){const reader=request.body?.getReader();if(!reader)bad(400,'invalid_input');let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();bad(413,'request_too_large');}chunks.push(value);}const all=new Uint8Array(size);let at=0;for(const b of chunks){all.set(b,at);at+=b.length;}try{return JSON.parse(new TextDecoder().decode(all));}catch{bad(400,'invalid_input');}}
    if(action==='request'||action==='verify'){
     const v=await read();if(!v||Array.isArray(v)||!validEmail(v.email)||Object.keys(v).some(k=>!['email',...(action==='request'?['captchaToken']:['code'])].includes(k)))bad(400,'invalid_input');

@@ -3,12 +3,14 @@ import {annotateStagingDiagnostic} from './src/staging-diagnostics.mjs';
 import {runtime} from './src/environment.mjs';
 import {productionSetup,productionIdentity,setupApi} from './src/production-setup.mjs';
 import {customerEnabled,createCustomerAuth} from './src/customer-auth.mjs';
+import {createLiveStripe} from './src/stripe-live.mjs';
 const blocked=/^\/(backend|docs|scripts|test|tests|node_modules|private-backups|_worker|\.git|\.env|\.cache|tmp|output)(\/|\.|$)/i;
 const app=/^\/(checkout|track|admin|payment|account)(\/|$)/;
 export default {
  async fetch(request,env){
   const u=new URL(request.url);if(blocked.test(u.pathname)||u.pathname.includes('\\'))return new Response(null,{status:404});
   try{
+   if(u.pathname==='/api/stripe/events'&&env.ENVIRONMENT==='production'&&env.STRIPE_WEBHOOK_APPROVED==='true'&&productionIdentity(env,request))return createLiveStripe({env})(request,request.headers.get('CF-Connecting-IP'));
    if(u.pathname.startsWith('/api/customer/'))return productionIdentity(env,request)?createCustomerAuth({env}).handle(request):Response.json({error:'customer_login_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
    if(/^\/track(?:\/|$)/.test(u.pathname)&&customerEnabled(env)&&productionIdentity(env,request))return new Response(null,{status:308,headers:{Location:'/account/','Cache-Control':'no-store'}});
    if(u.pathname==='/api/production/readiness'||((u.pathname==='/api/config'&&!runtime(env)||u.pathname.startsWith('/api/owner-email/'))&&productionSetup(env,request)))return setupApi(request,env);
