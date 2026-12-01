@@ -82,7 +82,7 @@ Implemented a separate, explicitly gated production Auth setup page, resolving t
 
 Tests executed: **7 production boundary/setup tests + 23 integration/staff-auth tests passed**. Added and reran canonical setup-path coverage after the first hosted test revealed `/admin/setup` was absent from the exact asset allowlist (Cloudflare canonicalises directory URLs). Corrected only that path and redeployed. No further feature gate was relaxed. The prior full-suite 262-test result remains separate; the complete suite was not rerun for this focused change.
 
-Deployed commit `c7b74d6` in `4b8978d5-ce8e-4bc7-9d88-4556308f3a5f`, then the tested canonical-path correction `d89d2e3`, using a **192-file** allowlisted artifact. Final ZIP `.cache/netbud-production-auth-canonical-20261201.zip`, SHA-256 `4a6fa4b49c782d36e808709da43c7cf623c45052921708b26d3f8a53da9fd437`. This deploys only to `netbud-production.pages.dev`, not the live custom domain. The final deployment UUID must still be collected from Cloudflare metadata.
+Deployed commit `c7b74d6` in `4b8978d5-ce8e-4bc7-9d88-4556308f3a5f`, then the tested canonical-path correction `d89d2e3`, using a **192-file** allowlisted artifact. Final ZIP `.cache/netbud-production-auth-canonical-20261201.zip`, SHA-256 `4a6fa4b49c782d36e808709da43c7cf623c45052921708b26d3f8a53da9fd437`. This deploys only to `netbud-production.pages.dev`, not the live custom domain. Final deployment verified after refreshing Cloudflare metadata: `d0bd3e83-23c7-4049-833c-f6b4ed59d99e`, current primary `https://netbud-production.pages.dev`.
 
 Actual hosted verification:
 
@@ -94,3 +94,4 @@ Actual hosted verification:
 - `/admin/`, `/checkout/`, private backend source: **404**. Closed `/api/admin/overview` and Stripe webhook: **503**. This is not an authenticated admin test or a live payment test.
 
 Owner MFA enrolment remains private and owner-controlled at `https://netbud-production.pages.dev/admin/setup/`. Owner-role binding is verified but full hosted login/MFA/logout/revocation/recovery is not yet claimed. The remaining integration, live Stripe, email, upload, tax and recovery blockers above still apply. No changes to PACES, DNS, existing FormSubmit, live marketing or financial records.
+
