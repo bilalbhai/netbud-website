@@ -7,9 +7,10 @@ const source=await readFile(new URL('../public/staff-auth.js',import.meta.url),'
 const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic'});
 const login=()=>[Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'synthetic-factor',factor_type:'totp',status:'verified'}]})];
 const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',expires_in:expires})];
-function harness(responses){
+function harness(responses,withQr=false){
  const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){}}]));
  nodes['staff-email'].value='owner@example.test';nodes['staff-password'].value='synthetic-only';
+ if(withQr)nodes['enrol-qr']={hidden:true,setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
  const context={window:{},document:{getElementById:id=>nodes[id]},Date,AbortSignal,fetch:async(url,options)=>{calls.push({url,options});if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
  vm.runInNewContext(source,context);let ready=0;context.window.NetBudStaff.bind(async()=>{ready++;},m=>messages.push(m));
  return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:()=>nodes['login-form'].onsubmit({preventDefault(){}})};
@@ -52,4 +53,14 @@ test('wrong TOTP permits fresh challenge retry without password reset or factor 
  await f.submit();f.nodes['staff-code'].value='000000';await f.submit();assert.equal(f.ready(),0);assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.nodes['staff-code'].value,'');
  f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.calls.filter(c=>c.url.includes('grant_type=password')).length,1);
  assert.equal(JSON.stringify(f.messages).includes('PRIVATE_DETAIL'),false);
+});
+
+test('fresh QR is rendered as an inert local image and cleared after verification',async()=>{
+ const f=harness([configured(),Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[]}),Response.json({id:'new-factor',totp:{secret:'SYNTHETICSETUPKEY',qr_code:'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>'}}),...verify()],true);
+ await f.submit();assert.equal(f.nodes['enrol-qr'].hidden,false);assert.match(f.nodes['enrol-qr'].src,/^data:image\/svg\+xml;charset=utf-8,%3Csvg/);await f.submit();assert.equal(f.ready(),1);assert.equal(f.nodes['enrol-qr'].src,undefined);assert.equal(f.nodes['enrol-qr'].hidden,true);assert.equal(f.nodes['enrol-secret'].textContent,'');
+});
+test('unsafe SVG cannot become active markup or an external QR service request',async()=>{
+ for(const qr_code of ['<svg><script>alert(1)</script></svg>','<svg><image href="https://evil.test"/></svg>']){
+  const f=harness([configured(),Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[]}),Response.json({id:'new-factor',totp:{secret:'SYNTHETICSETUPKEY',qr_code}})],true);await f.submit();assert.equal(f.ready(),0);assert.equal(f.nodes['enrol-qr'].src,undefined);assert.equal(f.nodes['enrol-qr'].hidden,true);
+ }
 });
