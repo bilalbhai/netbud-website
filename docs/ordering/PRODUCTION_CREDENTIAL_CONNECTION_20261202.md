@@ -39,3 +39,16 @@ Finish the provider-required Stripe owner verification before key issuance; no k
 Rollback: disable new ordering/payment flags (already off) and use a reviewed prior application artifact if needed, but retain the modern encrypted database credential rather than reintroducing the exposed legacy key. Do not reverse immutable database history. Stop private scheduling by removing its cron or setting SCHEDULER_APPROVED=false. No DNS, email-routing, PACES or live marketing change occurred.
 
 Reference: [Supabase API keys and migration guidance](https://supabase.com/docs/guides/getting-started/api-keys). Modern and legacy API credentials can coexist; retiring the API keys is distinct from rotating JWT signing keys. Other legacy consumers must be checked, as the dashboard warning states.
+
+## Approved retirement completed — supersedes pending status above
+
+The owner separately approved disabling legacy API keys and then revoking the previously used HS256 signing key after the confirmation disclosed that disabled API keys can remain valid as JWTs. Both actions completed on **netbud-production only**:
+
+- Legacy anon/service_role API keys: disabled; the dashboard offers **Re-enable JWT-based API keys**.
+- Previously used HS256 key `0578622d-5adf-4749-bec4-1e409a0e2a7c`: **Revoked**; dashboard states it is no longer used to verify/sign JWTs.
+- Current ECC/P-256 key `da2c3cfd-e899-4114-b90d-6bb44560922f`: unchanged and still Current. No new signing key, password, owner account, role or MFA factor was created or modified.
+- Real production database readiness returned **HTTP 200 / ready=true** after API-key disablement and again after previous-key revocation.
+- The existing customer session restored and showed its private empty order history without requesting another code.
+- Fresh hosted database counts remain **0 orders, 0 payments, 0 LIVE attempts, 0 LIVE receipts**. Supabase read-only connector access continues working.
+
+Do not re-enable the exposed legacy credential as a rollback. Restore application code only with the modern encrypted key. Current ECC sessions are the supported authentication path; any old HS256 token is intentionally no longer trusted. No unknown external integration was exercised, so no claim is made about such a consumer.
