@@ -6,16 +6,24 @@ import {customerEnabled,createCustomerAuth} from './src/customer-auth.mjs';
 import {createLiveStripe} from './src/stripe-live.mjs';
 const blocked=/^\/(backend|docs|scripts|test|tests|node_modules|private-backups|_worker|\.git|\.env|\.cache|tmp|output)(\/|\.|$)/i;
 const app=/^\/(checkout|track|admin|payment|account)(\/|$)/;
+async function notifyAfter(request,response,env,ctx){
+ const path=new URL(request.url).pathname;
+ if(ctx?.waitUntil&&env.ENVIRONMENT==='production'&&env.SCHEDULER_APPROVED==='true'&&env.TRANSACTIONAL_EMAIL_ENABLED==='true'&&request.method==='POST'&&response.ok&&['/api/stripe/events','/api/ordering/orders'].includes(path)){
+  const data=await response.clone().json().catch(()=>null);
+  if(data&&!data.duplicate&&!data.ignored)ctx.waitUntil(runOperations(env).catch(()=>{throw Error('NetBud background notifications failed');}));
+ }
+ return response;
+}
 export default {
- async fetch(request,env){
+ async fetch(request,env,ctx){
   const u=new URL(request.url);if(blocked.test(u.pathname)||u.pathname.includes('\\'))return new Response(null,{status:404});
   try{
-   if(u.pathname==='/api/stripe/events'&&env.ENVIRONMENT==='production'&&env.STRIPE_WEBHOOK_APPROVED==='true'&&productionIdentity(env,request))return createLiveStripe({env})(request,request.headers.get('CF-Connecting-IP'));
+   if(u.pathname==='/api/stripe/events'&&env.ENVIRONMENT==='production'&&env.STRIPE_WEBHOOK_APPROVED==='true'&&productionIdentity(env,request))return notifyAfter(request,await createLiveStripe({env})(request,request.headers.get('CF-Connecting-IP')),env,ctx);
    if(u.pathname.startsWith('/api/customer/'))return productionIdentity(env,request)?createCustomerAuth({env}).handle(request):Response.json({error:'customer_login_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
    if(/^\/track(?:\/|$)/.test(u.pathname)&&customerEnabled(env)&&productionIdentity(env,request))return new Response(null,{status:308,headers:{Location:'/account/','Cache-Control':'no-store'}});
    if(u.pathname==='/api/production/readiness'||((u.pathname==='/api/config'&&!runtime(env)||u.pathname.startsWith('/api/owner-email/'))&&productionSetup(env,request)))return setupApi(request,env);
-   if(u.pathname.startsWith('/api/'))return await annotateStagingDiagnostic(request,env,
-    await createIntegration(env)(request,request.headers.get('CF-Connecting-IP')));
+   if(u.pathname.startsWith('/api/'))return notifyAfter(request,await annotateStagingDiagnostic(request,env,
+    await createIntegration(env)(request,request.headers.get('CF-Connecting-IP'))),env,ctx);
    const deployment=runtime(env);
    const appEnabled=env.ENVIRONMENT==='staging'?env.STAGING_ADMIN_APPROVED==='true':Boolean(deployment&&(u.origin===deployment.origin.origin)&&(/^\/admin(?:\/|$)/.test(u.pathname)?deployment.admin:deployment.guests));
    const setupAsset=['/admin/setup','/admin/setup/','/admin/setup/index.html','/admin/setup/setup.js','/admin/setup/login.css','/admin/staff-auth.js','/admin/admin.css'].includes(u.pathname)&&productionSetup(env,request);

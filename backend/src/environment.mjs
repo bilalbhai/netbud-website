@@ -23,3 +23,12 @@ export function runtime(env){
  if(guests&&(!['BUSINESS_CONFIGURATION_VERIFIED','TRANSACTIONAL_EMAIL_ENABLED','EMAIL_DOMAIN_VERIFIED','EMAIL_OWNER_APPROVED','EMAIL_DELIVERY_VERIFIED','TURNSTILE_VERIFIED'].every(name=>yes(env[name]))||!env.RESEND_API_KEY||!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname))return null;
  return {environment:'production',origin,guests,admin,testOnly:false};
 }
+// Operational delivery testing does not require opening public checkout or
+// granting AAL1 staff access. Prelaunch sends remain recipient-allowlisted.
+export function operationsRuntime(env){
+ const active=runtime(env);if(active)return active;
+ if(env.ENVIRONMENT!=='production'||env.PRODUCTION_OPERATIONS_APPROVED!=='true'||env.PRODUCTION_DATABASE_VERIFIED!=='true')return null;
+ let origin;try{origin=new URL(env.APP_ORIGIN);if(origin.protocol!=='https:'||origin.origin!==env.APP_ORIGIN)throw Error();}catch{return null;}
+ if(!['netbud.com.au','www.netbud.com.au','netbud-production.pages.dev'].includes(origin.hostname)||env.SUPABASE_PROJECT_REF!==PRODUCTION_PROJECT||env.SUPABASE_URL!==`https://${PRODUCTION_PROJECT}.supabase.co`||!env.SUPABASE_SERVICE_ROLE_KEY||!env.SUPABASE_PUBLISHABLE_KEY||typeof env.RATE_LIMIT_HMAC_SECRET!=='string'||env.RATE_LIMIT_HMAC_SECRET.length<32)return null;
+ return {environment:'production',origin,guests:false,testOnly:false,controlledMail:true};
+}

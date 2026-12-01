@@ -1,6 +1,16 @@
 # NetBud full launch execution report
 
-## Current checkpoint — 1 December 2026
+## Current checkpoint — 2 December 2026
+
+**PARTIALLY LIVE.** Production preview deployment `8f60d747-c5f3-415a-9e56-a90c78c8d7fe` hosts reviewed commit `4731066` (198 allowlisted files). Native customer email login and its existing persistent session work. Migration 023 has been applied once to production: seven private LIVE-ledger tables, RLS and restricted RPCs verified; all 50 private tables have RLS. LIVE policy remains disabled; fresh counts are zero orders, payments, LIVE attempts and receipts. Fifteen hosted source/boundary checks passed again on 2 December, including explicitly closed ordering/payment configuration. The live custom domain remains the existing marketing/enquiry release.
+
+The fresh LIVE Stripe read confirms `charges_enabled=true`, `payouts_enabled=true`, no currently-due requirements, and `company.structure=sole_proprietorship`. The earlier apparent seller-type discrepancy was caused by inspecting `business_type=company` without its structure; **it is not a confirmed identity mismatch and no account change is requested**. Tax/catalogue configuration still needs accurate treatment of the verified seller's registration status.
+
+The approved sending-only Resend key restricted to netbud.com.au was created once and saved encrypted in Pages `netbud-production` and the private `netbud-production-operations` Worker. The cron-only Worker code is deployed, with workers.dev/preview URLs disabled and no public HTTP handler. It has no cron schedule or production database binding yet; transactional sending remains disabled. Pages needs a later deployment to receive its new secret. No real notification delivery is claimed. Additional database access for this private scheduler and restricted LIVE Stripe access were presented for action-time security confirmation; no Stripe key was created.
+
+See [LIVE ledger evidence](ordering/STRIPE_LIVE_LEDGER_REPORT.md), [private operations checkpoint](ordering/PRODUCTION_OPERATIONS_20261202.md), and [owner handover](NETBUD_OWNER_GUIDE.md). Earlier dated checkpoints below are historical and do not override this status.
+
+## Previous checkpoint — 1 December 2026
 
 **Fresh final-master checkpoint:** real production-preview customer login and persistent session have now been verified, and LIVE Stripe reports both charges and payouts enabled with no currently-due/past-due requirements. Earlier identity/payout-blocker statements below are historical. Official ABN Lookup identifies the supplied seller ABN as a sole trader while Stripe records a company; seller confirmation is required before tax/catalogue activation. Customer/admin activation has been separated locally without opening staff routes; a gated LIVE provider adapter and LIVE signature verifier are tested but not yet connected to a production financial ledger. Commercial checkout, live payments and protected owner operations remain disabled. See [fresh evidence and exact remaining implementation](ordering/PRODUCTION_ACCEPTANCE_20261201.md) and [owner handover](NETBUD_OWNER_GUIDE.md).
 

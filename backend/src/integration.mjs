@@ -7,7 +7,7 @@ import {createTurnstile} from './bot-protection.mjs';
 import {DurableOtpDelivery,ResendSender,dispatchLaunchMail,handleResendWebhook} from './launch-email.mjs';
 import {fail} from './core.mjs';
 import {createStripe} from './stripe.mjs';
-import {runtime} from './environment.mjs';
+import {runtime,operationsRuntime} from './environment.mjs';
 import {createCustomerAuth} from './customer-auth.mjs';
 import {createLiveStripe} from './stripe-live.mjs';
 const unavailable=()=>Response.json({error:'staging_disabled'},{status:503,headers:{'Cache-Control':'no-store'}});
@@ -48,11 +48,12 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  };
 }
 export async function runOperations(env,{repo,fetcher=fetch}={}){
- const deployment=runtime(env);
+ const deployment=operationsRuntime(env);
  if(!deployment||env.SCHEDULER_APPROVED!=='true')return {disabled:true};
  repo ||=supabaseRepository(env,fetcher);const maintenance=await repo.rpc('netbud_maintenance');
  if(env.TRANSACTIONAL_EMAIL_ENABLED!=='true'||env.EMAIL_DOMAIN_VERIFIED!=='true'||env.EMAIL_OWNER_APPROVED!=='true')return {maintenance,email:'disabled'};
- const sender=new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:env.RESEND_API_KEY,publicRecipients:!deployment.testOnly&&deployment.guests,allowedRecipients:(env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(x=>x.trim()).filter(Boolean),fetcher});
+ const publicMail=!deployment.testOnly&&(deployment.guests||(env.PRODUCTION_NOTIFICATIONS_APPROVED==='true'&&['EMAIL_DELIVERY_VERIFIED','RECOVERY_VERIFIED','BUSINESS_CONFIGURATION_VERIFIED'].every(key=>env[key]==='true')));
+ const sender=new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:env.RESEND_API_KEY,publicRecipients:publicMail,allowedRecipients:(env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(x=>x.trim()).filter(Boolean),fetcher});
  let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true,publicOrigin:deployment.testOnly?undefined:deployment.origin.origin}))attempts++;
  return {maintenance,attempts};
 }

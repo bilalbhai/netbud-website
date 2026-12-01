@@ -17,7 +17,7 @@ await Promise.all([
  check('/account/account.js',200,{source:'../public/customer-account.js'}),
  check('/account/account.css',200,{source:'../public/customer-account.css'}),
  check('/account/privacy/',200),
- check('/api/customer/config',200,{json:value=>{assert.equal(value.enabled,true);assert.ok(value.turnstileSiteKey);assert.equal(value.serviceRoleKey,undefined);}}),
+ check('/api/customer/config',200,{json:value=>{assert.equal(value.enabled,true);assert.ok(value.turnstileSiteKey);assert.equal(value.serviceRoleKey,undefined);assert.equal(value.orderingEnabled,false);assert.equal(value.paymentsEnabled,false);}}),
  check('/api/customer/session',401),
  check('/api/customer/orders',401),
  check('/api/customer/request',403,{method:'POST',headers:{Origin:'https://unapproved.example','Content-Type':'application/json'},body:{email:'synthetic@example.invalid'}}),

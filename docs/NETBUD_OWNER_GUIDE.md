@@ -1,4 +1,4 @@
-# NetBud owner handover — 1 December 2026
+# NetBud owner handover — 2 December 2026
 
 **PARTIALLY LIVE — marketing/enquiries and production-preview customer email login work. Customer ordering, live payments and the production staff workspace are not operational.**
 
@@ -27,7 +27,7 @@ Existing marketing enquiries continue through FormSubmit. The owner previously c
 
 Use the existing owner email sign-in above. Keep the existing password, owner UUID and permissions. Email OTP yields AAL1. The current staff API policy requires AAL2 for dashboard reads as well as sensitive actions. There is currently **no permitted AAL1 order-management view**; this release does not add an alternate endpoint to bypass that policy. MFA enrolment remains paused as requested.
 
-Normal customer sessions are separate and cannot obtain staff privileges. The local development change separates customer activation from the admin activation flag; it does not open either feature or change the AAL2 policy.
+Normal customer sessions are separate and cannot obtain staff privileges. The deployed change separates customer activation from the admin activation flag; it does not open ordering or change the AAL2 policy. Customer email login is already active on the production preview.
 
 ## Existing order-management workflow — locked until production acceptance
 
@@ -38,11 +38,11 @@ These are the existing interface labels and their intended use, not a claim the 
 3. **Contact the customer:** **Email customer — prepare draft** prepares a draft. A draft, queued notification and provider acceptance are different from a delivered email. Do not assume an enquiry in FormSubmit has been imported.
 4. **Prepare a quote:** create a versioned draft with scope, total, deposit and stages. Prepare the specific version and record actual customer approval. Never overwrite an accepted historic quote.
 5. **Artwork:** web uploads/downloads are disabled. Do not promise an artwork download button. Use the reviewed manual-email process only after private storage, attachment validation and proof handling have been rehearsed. Send a safe proof and record explicit approval of that exact version. An attachment or open event is not approval.
-6. **Confirm payment:** the future live Stripe flow must reconcile a genuine signed event and independently retrieved Session/PaymentIntent into the real ledger exactly once. Until implemented and hosted-tested, do not mark Stripe payments manually. **Record verified manual payment** is only for real funds independently checked with evidence; it does not move money and remains protected.
+6. **Confirm payment:** the LIVE flow and private ledger are implemented and deployed with activation disabled. Genuine signed production delivery and independently retrieved Session/PaymentIntent reconciliation still need hosted acceptance. Do not mark Stripe payments manually. **Record verified manual payment** is only for real funds independently checked with evidence; it does not move money and remains protected.
 7. **Start work:** use **Authorise item processing / progress** only after owner acceptance, required confirmed funds, latest artwork approval and delivery checks pass. Database guards enforce these requirements. A service deposit does not mean its final balance is paid.
 8. **Dispatch or pickup:** record actual carrier, tracking and dispatch details. Australia Post links show recorded tracking, not invented live delivery events. Pickup is by arrangement and requires actual collection confirmation.
 9. **Complete:** mark items completed after work/fulfilment is finished, then complete the order. Incomplete items or outstanding funds prevent completion.
-10. **Refunds and disputes:** inspect the relevant Stripe payment and the recorded financial history. No live Stripe refund/dispute workflow is activated yet. Approval of a manual refund is not an executed refund. Never replay Checkout to resolve an uncertain payment.
+10. **Refunds and disputes:** inspect the relevant Stripe payment and recorded financial history once the protected dashboard is available. Canonical refund/dispute recording and production holds are implemented but not live-verified or activated. Releasing a dispute hold requires the existing fresh-MFA review; it does not move funds. Approval of a manual refund is not an executed refund. Never replay Checkout to resolve an uncertain payment.
 11. **Sign out:** use **End session** in the staff application when available. Customer accounts have **Sign out**. Do not share browser sessions or authentication codes.
 
 ## Daily fulfilment and monitoring

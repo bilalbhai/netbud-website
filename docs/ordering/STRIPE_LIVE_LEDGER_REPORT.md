@@ -35,11 +35,21 @@ The exact production project was freshly rechecked as **netbud-production / qayd
 
 New flags default false: `PRODUCTION_CUSTOMER_AUTH_VERIFIED`, `STRIPE_LIVE_SCHEMA_VERIFIED`. The customer assurance flag is separate from the unchanged `PRODUCTION_AUTH_VERIFIED` staff assurance gate. New LIVE credentials must be server-only and for the pinned LIVE account; existing Sandbox credentials are not copied.
 
-Still required before payment activation: confirm the seller-type discrepancy with Stripe, review non-registered/registered tax treatment and catalogue classifications, securely configure LIVE key/webhook delivery, verify genuine signed callbacks and ledger reconciliation, complete production recovery and private artwork handling, and establish an operating owner workflow satisfying existing policy. Native Supabase login SMTP already works; transactional outbox delivery/scheduling is a separate acceptance item.
+Still required before payment activation: review non-registered/registered tax treatment and catalogue classifications, securely configure LIVE key/webhook delivery, verify genuine signed callbacks and ledger reconciliation, complete production recovery and private artwork handling, and establish an operating owner workflow satisfying existing policy. A fresh 2 December account read confirms `company.structure=sole_proprietorship`; the earlier seller-type discrepancy inferred from `business_type=company` alone is withdrawn. Charges and payouts are enabled with no currently-due requirements. Native Supabase login SMTP already works; transactional outbox delivery/scheduling is a separate acceptance item.
 
 No real-money verification charge or refund is authorised by these tests. Existing staging payment receipts and historical Revolut records/subscriptions remain unchanged.
 
 ## Rollback
+
+### Actual hosted checkpoint — 2 December
+
+- Migration 023 was applied successfully once to **netbud-production / qaydlwohoeumjxbsihcf**, using the exact checksum above and existing transaction. Do not apply it again or edit the applied SQL.
+- All seven new private tables have RLS and deny direct SELECT to anon, authenticated and service_role. The reviewed public RPCs require service_role execution, SECURITY DEFINER and an empty search path; the pre-LIVE alias is not callable by service_role. All 50 private tables have RLS.
+- Security advisors: 50 informational RLS-with-no-policy findings are deliberate private deny-all tables; the existing leaked-password-protection warning remains. No permissive public policy was added.
+- LIVE policy is disabled. Fresh hosted counts: **0 orders, 0 payments, 0 LIVE attempts, 0 LIVE receipts**. The existing owner account/role is unchanged.
+- Source `4731066` is hosted as Pages deployment **8f60d747-c5f3-415a-9e56-a90c78c8d7fe**. Artifact SHA-256: `038289a1dbbfec877f5f1d5397609202e8adbd7e5497add17d4fe0f96e9ae28c` (198 allowlisted files). Previous deployment `5b2a429a-e0c1-4d14-b7be-4368db7d830a` is the application rollback target, without reversing database history.
+- Fifteen actual hosted checks passed again: source checksums, authenticated order boundary, foreign-origin denial, closed checkout/admin/payment gates and excluded private files. This is not a LIVE payment or signed LIVE webhook test.
+- No production Stripe secret or signing-secret binding exists yet. No charge, Session, refund or fulfilment was created. Production ordering/payments remain disabled; staging history and Revolut subscriptions are preserved.
 
 Keep production public-payment and ordering flags off until acceptance. An application rollback uses the prior Cloudflare artifact; it must not delete payment/audit history. Do not drop or reverse this ledger once it contains records. Fix future schema issues with a separate reviewed additive migration rather than editing applied SQL or resetting the database.
 
