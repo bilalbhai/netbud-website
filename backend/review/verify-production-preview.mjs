@@ -23,7 +23,9 @@ await Promise.all([
  check('/api/customer/request',403,{method:'POST',headers:{Origin:'https://unapproved.example','Content-Type':'application/json'},body:{email:'synthetic@example.invalid'}}),
  check('/admin/',404),check('/checkout/',404),
  check('/api/admin/overview',503),
- check('/api/stripe/events',503,{method:'POST',headers:{'Stripe-Signature':'invalid','Content-Type':'application/json'},body:{id:'evt_synthetic'}}),
+ check('/api/production/readiness',200,{json:value=>{assert.equal(value.ready,true);assert.equal(value.scope,'production-auth-setup');}}),
+ check('/api/stripe/events',405),
+ check('/api/stripe/events',401,{method:'POST',headers:{'Stripe-Signature':'invalid','Content-Type':'application/json'},body:{id:'evt_synthetic'}}),
  check('/backend/review/021_production_boundary.sql',404),check('/docs/NETBUD_OWNER_GUIDE.md',404),check('/_worker.js',404),
 ]);
 const evidence={checkedAt:new Date().toISOString(),origin,scope:'unauthenticated boundary/source checks; no real emails or transactions',checks:results.sort((a,b)=>a.path.localeCompare(b.path)),passed:results.length};
