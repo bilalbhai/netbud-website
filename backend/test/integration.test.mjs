@@ -114,6 +114,7 @@ test('external artwork deletion recording requires notice, age and released hold
 test('GST draft calculations require reviewed classifications and do not issue invoices',()=>{
  assert.throws(()=>draftTax([{gross_cents:3900,tax_class:'unconfirmed'}]));assert.throws(()=>draftTax([{gross_cents:3900,tax_class:'unconfirmed'}],{classificationsApproved:true}));
  const d=draftTax([{gross_cents:3900,tax_class:'taxable'},{gross_cents:1495,tax_class:'taxable'},{gross_cents:1000,tax_class:'gst_free'}],{classificationsApproved:true});assert.equal(d.gross_cents,6395);assert.equal(d.gst_cents,491);assert.equal(d.document,'draft_not_valid_for_issue');
+ const unregistered=draftTax([{gross_cents:3900,tax_class:'not_registered'}],{classificationsApproved:true});assert.equal(unregistered.gross_cents,3900);assert.equal(unregistered.gst_cents,0);
 });
 test('encrypted fresh-engine recovery preserves manual approvals, refund ledger and private fixture bytes',async()=>{
  const object=crypto.randomUUID()+'/'+crypto.randomUUID()+'.png',data=Buffer.from('synthetic private bytes, not a customer image'),key='bc'.repeat(32),archive=await backupFixture(db,new Map([[object,data]]),key);
