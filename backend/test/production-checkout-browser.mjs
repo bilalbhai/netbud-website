@@ -22,6 +22,7 @@ try{for(const width of [375,430,768,1024,1440]){
  });
  await page.addInitScript(()=>localStorage.setItem('netbud-quote-basket-v1',JSON.stringify([{id:5,quantity:1}])));
  await page.goto(base+'/checkout/');await page.getByText('Your email is verified.',{exact:false}).waitFor();
+ const artworkInstructions=await page.locator('body').innerText();assert.match(artworkInstructions,/orders@netbud\.com\.au/);assert.match(artworkInstructions,/full name and phone number/i);
  await page.getByLabel('Full name',{exact:true}).fill('Synthetic Customer');await page.getByLabel('Phone',{exact:true}).fill('0000000000');await page.getByLabel('Choose delivery',{exact:true}).selectOption('pickup');
  await page.getByRole('button',{name:'Place order',exact:true}).click();await page.getByRole('heading',{name:'Order received',exact:true}).waitFor();assert.equal(orders,1);
  const visible=await page.locator('body').innerText();for(const obsolete of ['Test orders only','Development preview','Start node','Basket JSON'])assert.ok(!visible.includes(obsolete),obsolete);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
