@@ -2,6 +2,8 @@
 
 ## Actual state
 
+The production Pages application now also contains an encrypted restricted LIVE Stripe key and encrypted signing secret for the reviewed LIVE webhook destination. The webhook route is deployed with schema and webhook approval only; customer ordering and payment creation remain disabled. Hosted boundary checks pass (GET 405, forged signature 401, checkout 404), while the private production Stripe ledger remains completely empty. This is verified transport and rejection behaviour, not proof of a genuine Stripe-signed LIVE callback or provider-key connectivity.
+
 The owner approved a sending-only Resend credential restricted to netbud.com.au. One key named **NetBud production order notifications** was created and transferred directly into encrypted `RESEND_API_KEY` bindings in Cloudflare Pages `netbud-production` and Worker `netbud-production-operations`. No value was put in source, reports or chat; temporary browser memory/clipboard were cleared. The existing Supabase SMTP credential was not changed.
 
 The Worker contains the reviewed cron-only bundle (13,008 characters, source matched against the editor before deployment). Code version before secret deployment: `b03d4375`. Its workers.dev and Preview URLs are disabled, there are no custom routes, and no fetch handler is exported. Saving its encrypted secret created a later configuration version. No cron trigger has been registered. No production database credential has been copied into this Worker yet. It is **not an operational notification dispatcher yet**.
