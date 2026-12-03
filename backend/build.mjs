@@ -57,8 +57,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   appFiles['admin/preview-dashboard.js']='preview-dashboard.js';
  }
  const transform=(text,destination)=>{
-  if(environment==='production'&&destination==='admin/index.html')text=text.replace('</body>','<script src="/account/preview-dashboard.js?v=preview50-v1" defer></script></body>');
-  if(environment==='production'&&destination==='admin/index.html')text=text.replace('<button id="enquiries-tab"','<button id="customers-tab" type="button" hidden>Customers</button><button id="enquiries-tab"');
+  if(environment==='production'&&destination==='admin/index.html')text=text.replace('<body class="owner-console">','<body class="owner-console" data-production="true">').replace('</body>','<script src="/account/preview-dashboard.js?v=preview50-v1" defer></script></body>');
   if(destination.endsWith('.html')){
    text=text.replace('Synthetic local workspace only. No actual MFA login, real mail, payment gateway or live carrier connection. All figures come from the local test database.','Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.');
    if(destination==='admin/index.html'){

@@ -1,0 +1,53 @@
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
+const root=path.resolve(process.env.NETBUD_ADMIN_BUILD);
+const server=http.createServer(async(req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  const name=pathname.endsWith('/')?pathname+'index.html':pathname;
+  const file=path.resolve(root,'.'+name);
+  if(!file.startsWith(root+path.sep))return res.writeHead(404).end();
+  try{res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.svg')?'image/svg+xml':'text/html');res.end(await fs.readFile(file));}catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const owner={role:'owner',email:'owner@example.test'};
+const order={id:'10000000-0000-4000-8000-000000000001',reference:'620221401',name:'Example Customer',products:'Custom NFC Business Card',date:new Date(Date.now()-25*3600000).toISOString(),total:5599,received:0,outstanding:5599,payment:'pending',status:'received'};
+const label=process.env.NETBUD_ADMIN_LABEL;
+const output=path.resolve('docs/ordering/screenshots/owner-dashboard');await fs.mkdir(output,{recursive:true});
+try{
+ for(const width of [375,768,1440]){
+  const context=await browser.newContext({viewport:{width,height:970}});
+  let role='owner';const errors=[];
+  await context.route('**/*',async route=>{
+    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:()=>{},logout:async()=>{}};'});
+    if(!url.pathname.startsWith('/api/'))return route.continue();
+    assert.equal(route.request().method(),'GET');
+    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},order:{...order,customer:{name:order.name},delivery:'pickup',items:[]}};
+    const resource=url.pathname.split('/').at(-1);
+    if(role!=='owner'&&['staff','operations','customers','reports'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
+    if(!Object.hasOwn(data,resource))throw Error('Unexpected API '+resource);
+    return route.fulfill({json:data[resource]});
+  });
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/admin/');await page.locator('#workspace').waitFor();
+  if(label==='before'){await page.locator('#table tbody button').waitFor();await page.screenshot({path:path.join(output,'before-'+width+'.png')});await context.close();continue;}
+  const checkOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await page.getByText('Review overdue',{exact:false}).waitFor();await checkOverflow();
+  await page.screenshot({path:path.join(output,'after-overview-'+width+'.png')});
+  await page.locator('#attention button').click();await page.locator('#detail h2').getByText('Order #620221401',{exact:true}).waitFor();
+  await page.locator('.order-shortcuts').getByRole('button',{name:'Accept order',exact:true}).click();assert.equal(await page.locator('#action').inputValue(),'accept');await checkOverflow();
+  await page.locator('#detail').screenshot({path:path.join(output,'after-order-detail-'+width+'.png')});
+  await page.reload();await page.getByRole('heading',{name:'Orders',exact:true}).waitFor();await page.locator('#table tbody button').waitFor();
+  await page.screenshot({path:path.join(output,'after-orders-'+width+'.png')});
+  if(width<821){await page.locator('#owner-menu').click();assert.equal(await page.locator('#owner-sidebar').isVisible(),true);}
+  await page.locator('#notifications-tab').click();await page.locator('#table').getByText('delivered',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+  role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
+  await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');
+ }
+}finally{await browser.close();await new Promise(r=>server.close(r));}

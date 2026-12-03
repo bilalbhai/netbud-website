@@ -47,7 +47,7 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
  if(resource==='order'&&(await repo.rpc('netbud_staff',{p_actor:identity.id}))==='owner'){data.manual_proofs=await repo.rpc('netbud_manual_history',{p_actor:identity.id,p_order:query.id});data.manual_retention=await repo.rpc('netbud_manual_retention_status',{p_actor:identity.id,p_order:query.id});if(livePayments)data.stripe_live=await repo.rpc('netbud_stripe_live_history',{p_actor:identity.id,p_order:query.id});}
  if(resource==='export'){const r=new Response(csv(data),{headers:{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','Content-Disposition':'attachment; filename="netbud-financial-page.csv"','X-Content-Type-Options':'nosniff'}});return r;}
  if(resource==='session'&&localSession)data.csrf=await localSession.csrfValue(request);
- if(resource==='session')data.livePaymentsEnabled=livePayments;
+ if(resource==='session'){data.livePaymentsEnabled=livePayments;if(identity.email)data.email=identity.email;}
  return reply(200,data);
  }
  if(request.method==='POST'&&path==='/api/admin/action'){
