@@ -9,7 +9,7 @@ export function progress(order){
  if(['rejected','cancelled'].includes(order.status))return {steps:['Order received',label(order.status)],index:1,stopped:true};
  if(order.homepage_preview){const v=order.homepage_preview.stage;const steps=['Payment received','Business details','Design in progress','Preview ready','Customer feedback','Preview approved','Website commenced','Completed'];const values=['payment_received','awaiting_business_information','design_in_progress','homepage_preview_ready','awaiting_customer_feedback','preview_approved','full_website_project_commenced','completed'];return {steps,index:values.indexOf(v),current:label(v)};}
  const physical=order.delivery!=='none';const items=order.items||[],shipments=order.shipments||[];
- const steps=physical?['Order received','Accepted','In production','Ready','Dispatched','Completed']:['Order received','Accepted','In progress','Completed'];
+ const steps=physical?['Order received','Accepted','In production',order.delivery==='pickup'?'Ready for collection':'Ready',order.delivery==='pickup'?'Collected':'Dispatch started','Completed']:['Order received','Accepted','In progress','Completed'];
  let index=0;if(order.status==='accepted')index=1;
  if(items.some(i=>['processing','in_progress','ready','completed'].includes(i.production_status)))index=2;
  if(physical&&items.length&&items.every(i=>['ready','completed'].includes(i.production_status)))index=3;
@@ -18,7 +18,8 @@ export function progress(order){
  return {steps,index,current:label(order.status)};
 }
 export function initialiseDashboard(){
- for(const [key,[title]] of Object.entries(sections)){const b=el('button',undefined,$('account-nav'));b.type='button';b.dataset.section=key;b.append(icon(key));el('span',title,b);b.onclick=()=>openSection(key);}
+ for(const [key,[title]] of Object.entries(sections)){if(key==='overview'||key==='profile')el('span',key==='overview'?'WORKSPACE':'ACCOUNT',$('account-nav'),'nav-group');const b=el('button',undefined,$('account-nav'));b.type='button';b.dataset.section=key;b.append(icon(key));el('span',title,b);b.onclick=()=>openSection(key);if($('mobile-section')){const option=el('option',title,$('mobile-section'));option.value=key;}}
+ if($('mobile-section'))$('mobile-section').onchange=()=>openSection($('mobile-section').value);
  document.querySelectorAll('[data-open-section]').forEach(b=>b.onclick=()=>openSection(b.dataset.openSection));
  openSection(sections[location.hash.slice(1)]?location.hash.slice(1):'overview');
  window.addEventListener('hashchange',()=>{if(sections[location.hash.slice(1)])openSection(location.hash.slice(1),false);});
@@ -27,6 +28,7 @@ export function openSection(key,hash=true){
  if(!sections[key])key='overview';for(const s of document.querySelectorAll('[data-account-section]'))s.hidden=s.dataset.accountSection!==key;
  for(const b of document.querySelectorAll('#account-nav button')){b.setAttribute('aria-current',b.dataset.section===key?'page':'false');}
  $('section-title').textContent=sections[key][0];$('section-description').textContent=sections[key][1];
+ if($('mobile-section'))$('mobile-section').value=key;
  if(hash&&location.hash!==`#${key}`)history.replaceState(null,'',`#${key}`);
 }
 function empty(parent,title,copy,href='/shop/',cta='Explore the shop'){const box=el('div',undefined,parent,'empty-state');box.append(icon('orders'));el('h3',title,box);el('p',copy,box);if(href){const a=el('a',cta,box,'button-link');a.href=href;}}
@@ -38,10 +40,21 @@ function tracking(parent,o){
   if(s.carrier==='Australia Post'&&/^[A-Za-z0-9]{8,40}$/.test(s.tracking||'')){const a=el('a','Track with Australia Post ↗',row,'inline-link');a.href='https://auspost.com.au/mypost/track/#/details/'+encodeURIComponent(s.tracking);a.target='_blank';a.rel='noopener noreferrer';}}
 }
 function image(parent,item){const product=(window.NETBUD_PRODUCTS||[]).find(p=>p.name===item.name),src=product?.image;if(src&&/^(?:\/)?images\/[A-Za-z0-9_./-]+$/.test(src)&&!src.includes('..')){const img=el('img',undefined,parent,'item-image');img.src='/'+src.replace(/^\//,'');img.alt=item.name;img.width=64;img.height=64;img.loading='lazy';}else{const wrap=el('span',undefined,parent,'item-placeholder');wrap.append(icon('projects'));}}
+export function nextStep(orders,now=Date.now()){
+ const active=orders.filter(o=>!['completed','rejected','cancelled'].includes(o.status));
+ const preview=active.find(o=>['homepage_preview_ready','awaiting_customer_feedback'].includes(o.homepage_preview?.stage)&&safeLink(o.homepage_preview.preview_url));
+ if(preview)return {order:preview,kind:'preview',title:'Your homepage preview is ready.',copy:'Take a look at your personalised design and share your feedback.',cta:'Review your preview',url:safeLink(preview.homepage_preview.preview_url)};
+ const quoted=active.find(o=>(o.quotes||[]).some(q=>!q.accepted&&Date.parse(q.expires_at)>now));
+ if(quoted)return {order:quoted,kind:'quote',title:'A quote is ready for your review.',copy:'Review the scope and agreed amount before you decide.',cta:'Review quote',section:'payments'};
+ const payable=active.find(o=>o.payment_summary?.outstanding_cents>0&&o.payment_summary.state!=='quote_pending'&&['received','accepted'].includes(o.status));
+ if(payable)return {order:payable,kind:'payment',title:'Your order has an outstanding balance.',copy:'Review the recorded balance and available payment options.',cta:'View balance',section:'payments'};
+ return null;
+}
+function stageStrip(parent,o){const state=progress(o);const wrap=el('div',undefined,parent,'stage-strip'+(state.stopped?' stopped':''));const text=el('div',undefined,wrap);el('span','Current stage',text);el('strong',state.steps[state.index]||state.current||label(o.status),text);if(state.index>=0&&!state.stopped){const bar=el('progress',undefined,wrap);bar.max=state.steps.length;bar.value=state.index+1;bar.setAttribute('aria-label','Recorded stage '+(state.index+1)+' of '+state.steps.length);}}
 function orderCard(parent,o,{config,work},compact=false){
  const card=el('article',undefined,parent,'order-card');const head=el('div',undefined,card,'order-card-header');const info=el('div',undefined,head);el('span',date(o.created_at),info,'order-date');el('h2',o.reference,info,'order-reference');badge(head,o.homepage_preview?.stage||o.status);
  const body=el('div',undefined,card,'order-card-body');for(const item of o.items||[]){const row=el('div',undefined,body,'order-item');image(row,item);const info=el('div',undefined,row,'item-info');el('h3',item.name,info);el('p','Quantity '+item.quantity+(item.quote_status==='awaiting_quote'?' · Quote pending':''),info);el('strong',item.quote_status==='awaiting_quote'?'Quote pending':money(item.amount_cents),row);}
- const facts=el('div',undefined,body,'order-facts');el('span','Order total',facts);el('strong',money(o.total_cents),facts);if(o.payment_summary){el('span','Payment',facts);badge(facts,o.payment_summary.state);}
+ stageStrip(body,o);const facts=el('div',undefined,body,'order-facts');el('span','Order total',facts);el('strong',money(o.total_cents),facts);if(o.payment_summary){el('span','Payment',facts);badge(facts,o.payment_summary.state);}
  if(compact){action(body,'View order details →',()=>{openSection('orders');const target=$('orders').querySelector(`[data-order="${CSS.escape(o.id||o.reference)}"]`);if(target){target.open=true;target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}});return card;}
  const detail=el('details',undefined,body,'order-detail');detail.dataset.order=o.id||o.reference;el('summary','Order progress & details',detail);const current=progress(o);el('p',current.current||label(o.status),detail,'progress-current');
  const list=el('ol',undefined,detail,'progress-tracker');list.setAttribute('aria-label','Recorded order progress');current.steps.forEach((step,i)=>{const li=el('li',step,list,i<=current.index?'reached':'');if(i===current.index)li.setAttribute('aria-current','step');});
@@ -54,13 +67,16 @@ function orderCard(parent,o,{config,work},compact=false){
  if(config.paymentsEnabled&&o.payment_summary?.outstanding_cents>0&&o.payment_summary.state!=='quote_pending'&&['received','accepted'].includes(o.status)&&window.NetBudCustomerPayments)action(body,'Pay outstanding balance · '+money(o.payment_summary.outstanding_cents),()=>work(()=>window.NetBudCustomerPayments.start(o.id)));
  return card;
 }
-export function clearDashboard(){for(const id of ['orders','recent-orders','overview-metrics','projects','quotes-payments','artwork-files','documents','addresses'])$(id).replaceChildren();}
+export function clearDashboard(){for(const id of ['orders','recent-orders','overview-metrics','projects','quotes-payments','artwork-files','documents','addresses','next-action','latest-updates'])$(id)?.replaceChildren();if($('customer-name'))$('customer-name').textContent='Your account';if($('account-avatar'))$('account-avatar').textContent='NB';}
 export function renderDashboard(orders,options){
- clearDashboard();const metrics=[['Orders on this page',orders.length],['Projects',orders.filter(o=>o.homepage_preview||o.delivery==='none').length],['Outstanding on this page',money(orders.reduce((sum,o)=>sum+(o.payment_summary?.outstanding_cents||0),0))]];
+ clearDashboard();const profile=options.profile||{},name=[profile.first_name,profile.last_name].filter(Boolean).join(' ');if($('customer-name'))$('customer-name').textContent=name||'Your account';if($('account-avatar'))$('account-avatar').textContent=([profile.first_name?.[0],profile.last_name?.[0]].filter(Boolean).join('')||'NB').toUpperCase();
+ const next=nextStep(orders);if(next&&$('next-action')){const box=el('section',undefined,$('next-action'),'next-action-card');const copy=el('div',undefined,box);el('span','YOUR NEXT STEP',copy,'eyebrow');el('h2',next.title,copy);el('p',next.copy,copy);if(next.url){const a=el('a',next.cta+' ↗',box,'button-link');a.href=next.url;a.target='_blank';a.rel='noopener noreferrer';}else action(box,next.cta+' →',()=>openSection(next.section));}
+ const updates=orders.flatMap(o=>(o.timeline||[]).map(u=>({...u,reference:o.reference}))).sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)).slice(0,4);if($('latest-updates')){if(!updates.length)el('p','Updates from your NetBud team will appear here.',$('latest-updates'),'activity-empty');for(const u of updates){const row=el('div',undefined,$('latest-updates'),'activity-item');el('time',date(u.created_at),row);el('p',u.message,row);el('span',u.reference,row,'activity-reference');}}
+ const metrics=[['Orders on this page',orders.length],['Projects',orders.filter(o=>o.homepage_preview||o.delivery==='none').length],['Outstanding on this page',money(orders.reduce((sum,o)=>sum+(o.payment_summary?.outstanding_cents||0),0))]];
  for(const [title,value] of metrics){const m=el('div',undefined,$('overview-metrics'),'metric');el('span',title,m);el('strong',String(value),m);}
  if(!orders.length)empty($('recent-orders'),'Your next step starts here.','Your orders and projects will appear here once placed with your verified email.');else orders.slice(0,3).forEach(o=>orderCard($('recent-orders'),o,options,true));
- function filterOrders(){const filter=$('order-filter').value;const shown=orders.filter(o=>filter==='all'||(filter==='complete'?o.status==='completed':o.status!=='completed'));$('orders').replaceChildren();if(!shown.length)empty($('orders'),'No matching orders','Choose another filter or explore the shop.');shown.forEach(o=>orderCard($('orders'),o,options));}
- $('order-filter').onchange=filterOrders;filterOrders();
+ function filterOrders(){const filter=$('order-filter').value,term=($('order-search')?.value||'').trim().toLowerCase();const shown=orders.filter(o=>(filter==='all'||(filter==='complete'?o.status==='completed':!['completed','rejected','cancelled'].includes(o.status)))&&(!term||[o.reference,...(o.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(term)));$('orders').replaceChildren();if(!shown.length)empty($('orders'),'No matching orders','Try a different search or filter.',null);shown.forEach(o=>orderCard($('orders'),o,options));}
+ $('order-filter').onchange=filterOrders;if($('order-search'))$('order-search').oninput=filterOrders;filterOrders();
  const projects=orders.filter(o=>o.homepage_preview||o.delivery==='none');if(!projects.length)empty($('projects'),'Space for your next big idea.','Your homepage previews and website projects will appear here.','/homepage-preview/','Explore the A$50 homepage preview');
  for(const o of projects){const card=orderCard($('projects'),o,options);const url=safeLink(o.homepage_preview?.preview_url);if(url){const a=el('a','Open your homepage preview ↗',card,'button-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';}}
  if(!orders.length)empty($('quotes-payments'),'You’re all up to date.','Quotes and balances will appear here when an order is placed.');

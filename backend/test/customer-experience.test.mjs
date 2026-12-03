@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {progress,safeLink} from '../public/customer-dashboard.js';
+import {progress,safeLink,nextStep} from '../public/customer-dashboard.js';
 test('service and physical progress follows recorded work, not payment or a redirect',()=>{
  const base={status:'received',delivery:'shipping',items:[{production_status:'pending'}],shipments:[]};
  assert.equal(progress({...base,payment_summary:{state:'paid'}}).index,0);
@@ -18,4 +18,17 @@ test('service and physical progress follows recorded work, not payment or a redi
 test('preview and document links reject executable URLs, credentials, ports and malformed destinations',()=>{
  for(const url of ['javascript:alert(1)','data:text/html,bad','http://example.test','https://user:secret@example.test','https://example.test:8080','not a URL'])assert.equal(safeLink(url),null);
  assert.equal(safeLink('https://preview.example.test/approved'), 'https://preview.example.test/approved');
+});
+test('next action is based on a safe recorded preview, valid quote or outstanding balance',()=>{
+ const base={status:'accepted',payment_summary:{outstanding_cents:3900,state:'awaiting_payment'}};
+ assert.equal(nextStep([base]).kind,'payment');
+ assert.equal(nextStep([{...base,status:'completed'}]),null);
+ assert.equal(nextStep([{...base,payment_summary:{outstanding_cents:3900,state:'quote_pending'}}]),null);
+ const quote={accepted:false,expires_at:'2099-01-01'};
+ assert.equal(nextStep([{...base,quotes:[quote]}]).kind,'quote');
+ assert.equal(nextStep([{...base,quotes:[{...quote,expires_at:'2020-01-01'}]}]).kind,'payment');
+ assert.equal(nextStep([{...base,homepage_preview:{stage:'homepage_preview_ready',preview_url:'javascript:bad'}}]).kind,'payment');
+ const preview={...base,homepage_preview:{stage:'homepage_preview_ready',preview_url:'https://preview.example.test/approved'}};
+ assert.equal(nextStep([preview]).kind,'preview');
+ assert.equal(nextStep([{...preview,status:'cancelled'}]),null);
 });
