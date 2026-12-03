@@ -62,12 +62,16 @@ try{
       return route.fulfill({status:202,json:{id:order.id}});
     }
     assert.equal(route.request().method(),'GET');
+    if(url.pathname==='/api/admin/communications'&&url.searchParams.get('scope')==='customer'){
+      assert.equal(role,'owner');assert.equal(url.searchParams.get('customer_id'),'90000000-0000-4000-8000-000000000005');
+      return route.fulfill({json:{rows:[{...order,created_at:order.date}]}});
+    }
     if(url.pathname==='/api/admin/business-export'){
       assert.equal(role,'owner');assert.equal(url.searchParams.get('kind'),'orders');
       assert.equal(url.searchParams.get('from'),'2026-12-01');
       return route.fulfill({contentType:'text/csv',body:'order_number\n620221401'});
     }
-    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
+    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[{id:'90000000-0000-4000-8000-000000000005',name:order.name,email:'customer@example.test',orders:1}]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
     const resource=url.pathname.split('/').at(-1);
     if(role!=='owner'&&['staff','operations','customers','reports'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
     if(!Object.hasOwn(data,resource))throw Error('Unexpected API '+resource);
@@ -123,6 +127,13 @@ try{
   page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Revoke staff sessions',exact:true}).click();
   await page.getByText('Staff settings updated.',{exact:true}).waitFor();
+  if(width<821)await page.locator('#owner-menu').click();
+  await page.locator('#customers-tab').click();
+  await page.getByRole('button',{name:'Open '+order.name,exact:true}).click();
+  await page.getByRole('button',{name:'Open order and email options',exact:true}).waitFor();
+  await page.screenshot({path:path.join(output,'customer-email-'+width+'.png')});
+  await page.getByRole('button',{name:'View customer email history',exact:true}).click();
+  await page.locator('#table article').getByText('Delivered',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');

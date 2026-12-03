@@ -57,9 +57,14 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
  }
  if(path==='/api/admin/communications'){
   if(request.method==='GET'){
-   const query=Object.fromEntries(u.searchParams);keys(query,['page','status','order_id']);
+   const query=Object.fromEntries(u.searchParams);keys(query,['page','status','order_id','customer_id','scope']);
    if(query.page&&!/^(?:[1-9][0-9]{0,2}|1000)$/.test(query.page))fail(400,'invalid_input');
    if(query.order_id)uuid(query.order_id);
+   if(query.customer_id)uuid(query.customer_id);
+   if(query.scope!==undefined){
+    if(query.scope!=='customer'||!query.customer_id||query.order_id||query.status||query.page)fail(400,'invalid_input');
+    return reply(200,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'customer',p_data:{customer_id:query.customer_id}}));
+   }
    if(query.status&&!['queued','sending','accepted','delivered','failed','uncertain','bounced','expired','sent'].includes(query.status))fail(400,'invalid_input');
    return reply(200,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'list',p_data:query}));
   }

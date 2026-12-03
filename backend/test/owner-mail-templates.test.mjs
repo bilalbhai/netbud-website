@@ -9,9 +9,9 @@ const draft={subject:'Thanks for your order {{order_number}}',body:'Welcome to N
 test('owner can version, publish and restore templates without changing queued emails',async()=>{
  const {db,repo}=await database();
  try{
-  await db.exec("alter table auth.users add email text,add email_confirmed_at timestamptz; create function netbud.order_reference(uuid) returns text language sql as 'select ''620221401''::text'");
+  await db.exec("alter table auth.users add email text,add email_confirmed_at timestamptz; create table netbud.customer_accounts(user_id uuid primary key,contact_id uuid,verified_email text); create function netbud.order_reference(uuid) returns text language sql as 'select ''620221401''::text'");
   await db.query("update auth.users set email='bilal@netbud.com.au',email_confirmed_at=now() where id=$1",[actors.owner]);
-  for(const file of ['20261203202043_owner_communications.sql','20261203222639_owner_mail_templates.sql','20261203223024_customer_fulfilment_notifications.sql']){
+  for(const file of ['20261203202043_owner_communications.sql','20261203222639_owner_mail_templates.sql','20261203223024_customer_fulfilment_notifications.sql','20261203223750_owner_customer_mail_scope.sql']){
    await db.exec(await readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'));
   }
   const run=(action,data={},key=null,kind='order_received',actor=actors.owner)=>repo.rpc('netbud_mail_templates',{
@@ -52,6 +52,15 @@ test('owner can version, publish and restore templates without changing queued e
   assert.equal(snapshots.length,3);assert.ok(snapshots.some(row=>row.customer_message.includes('auspost.com.au/mypost/track/#/details/SYNTHETIC001')));
   assert.ok(snapshots.every(row=>!row.customer_message.includes('Private note')));
   assert.equal((await run('test',data,testKey)).id,delivery.id);
+  await db.query("insert into netbud.customer_accounts values($1,null,'customer@example.test'),($2,null,'other@example.test')",[actors.stranger,crypto.randomUUID()]);
+  const history=action=>repo.rpc('netbud_owner_mail',{p_actor:actors.owner,p_action:action,p_data:{customer_id:actors.stranger}});
+  assert.equal((await history('customer')).rows[0].id,current.id);
+  assert.ok((await history('list')).rows.every(item=>item.recipient==='customer@example.test'));
+  const milestone=(await db.query('select id from netbud.milestone_mail limit 1')).rows[0].id;
+  await db.query("update netbud.outbox set status='failed',first_attempt_at=now(),attempts=1 where id=$1",[milestone]);
+  assert.equal((await history('list')).rows.find(item=>item.id===milestone).retry_eligible,true);
+  await repo.rpc('netbud_owner_mail',{p_actor:actors.owner,p_action:'retry',p_data:{id:milestone}});
+  assert.equal((await db.query('select status from netbud.outbox where id=$1',[milestone])).rows[0].status,'queued');
   await db.query("update netbud.outbox set status='expired' where id<>$1",[delivery.id]);
   const sender=new MockLaunchSender();
   await dispatchLaunchMail({repo,sender,enabled:true});
