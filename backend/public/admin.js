@@ -107,7 +107,10 @@ async function emailHistory({status='',orderId='',customerId='',currentPage=1}={
   if(item.accepted_at)el('p','Accepted '+date(item.accepted_at),copy);
   if(item.delivered_at)el('p','Delivery reported '+date(item.delivered_at),copy);
   if(item.failure_event)el('p','Provider reported '+item.failure_event.replace('email.',''),copy);
-  else if(item.status==='failed')el('p','Failed before provider acceptance could be recorded.',copy);
+  else if(item.dispatch_failure){
+   const labels={render_or_configuration:'The email could not be prepared or sending was unavailable.',provider_rejected:'The email provider rejected the request.',provider_rate_limited:'Provider rate limit reached.',provider_outcome_unknown:'The provider result is uncertain.'};
+   el('p',(labels[item.dispatch_failure]||'Email attempt needs review.')+(item.dispatch_http_status?' HTTP '+item.dispatch_http_status:''),copy);
+  }else if(item.status==='failed')el('p','Failed before provider acceptance could be recorded.',copy);
   if(item.retry_eligible){const retryButton=el('button','Retry email',card);retryButton.type='button';retryButton.onclick=()=>act(async()=>{await api('communications',{action:'retry',data:{id:item.id}});await emailHistory({status,orderId,customerId,currentPage});say('Email queued for retry.');});}
  }
  const pagination=el('div',undefined,section);pagination.className='toolbar';

@@ -100,33 +100,43 @@ export class ResendSender {
   // must retain the global receiver, just like the Merchant transport.
   this.real=true;this.enabled=enabled&&domainVerified&&ownerApproved;this.apiKey=apiKey;this.allow=new Set(allowedRecipients);this.publicRecipients=publicRecipients;this.fetcher=fetcher.bind(globalThis);
  }
- async send(mail,dedupe){
+ async send(mail,dedupe,{diagnostics=false}={}){
   const publicRecipient=this.publicRecipients&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(mail.to||'')&&!mail.to.endsWith('.test');
   if(!this.enabled||!this.apiKey||(!this.allow.has(mail.to)&&!publicRecipient))throw Error('Real sending not authorised');
   if(/[\r\n]/.test(mail.to+mail.subject)||!dedupe||dedupe.length>200)throw Error('Invalid message');
   let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
   // Never forward a server credential/mail body to a redirect destination or
   // infer whether a provider accepted a message from a redirect response.
-  if(r.status>=300&&r.status<400)return {outcome:'uncertain'};
-  let v;try{v=await r.json();}catch{return {outcome:'uncertain'};}
+  const status=diagnostics?{httpStatus:r.status}:{};
+  if(r.status>=300&&r.status<400)return {outcome:'uncertain',...status};
+  let v;try{v=await r.json();}catch{return {outcome:'uncertain',...status};}
   // 5xx/timeout can occur after acceptance: never retry automatically on ambiguous results.
   if(r.ok&&typeof v.id==='string'&&/^[a-f0-9-]{36}$/.test(v.id))return {outcome:'accepted',id:v.id};
-  if(r.status===429)return {outcome:'retry'};
-  return {outcome:r.status>=500||r.ok?'uncertain':'failed'};
+  if(r.status===429)return {outcome:'retry',...status};
+  return {outcome:r.status>=500||r.ok?'uncertain':'failed',...status};
  }
 }
-export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false,publicOrigin}){
+export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false,publicOrigin,recordDelivery=false}){
  if(!enabled)return false;
  const m=await repo.rpc('netbud_launch_claim');if(!m)return false;
- let result;
+ let result,subject=null,failure=null;
  try{
   const code=m.challenge_id?await openOtp(transportKey,m.challenge_id,m.encrypted_payload):undefined;
   const context=await repo.rpc('netbud_launch_context',{p_id:m.id,p_lease:m.lease_token});
   // Recheck challenge/lease at the last database boundary before the external call.
   if(context===null)result={outcome:'failed'};
-  else result=await sender.send(renderMail(m,{...context,...(publicOrigin?{account_url:publicOrigin+'/account/'}:{})},code),'netbud-'+m.id);
+  else{
+   const mail=renderMail(m,{...context,...(publicOrigin?{account_url:publicOrigin+'/account/'}:{})},code);
+   subject=mail.subject;
+   result=await sender.send(mail,'netbud-'+m.id,{diagnostics:recordDelivery});
+   failure={failed:'provider_rejected',retry:'provider_rate_limited',uncertain:'provider_outcome_unknown'}[result.outcome]||null;
+  }
  }catch{result={outcome:'failed'};}
- await repo.rpc('netbud_launch_finish',{p_id:m.id,p_lease:m.lease_token,p_outcome:result.outcome,p_provider:result.id||null});
+ const finish={p_id:m.id,p_lease:m.lease_token,p_outcome:result.outcome,p_provider:result.id||null};
+ if(recordDelivery&&!m.challenge_id){
+  if(result.outcome==='failed'&&!failure)failure='render_or_configuration';
+  await repo.rpc('netbud_launch_finish_recorded',{...finish,p_subject:subject,p_failure:failure,p_http_status:result.httpStatus||null});
+ }else await repo.rpc('netbud_launch_finish',finish);
  return true;
 }
 // HMAC signature verification uses the raw body, not parsed/re-serialized JSON.

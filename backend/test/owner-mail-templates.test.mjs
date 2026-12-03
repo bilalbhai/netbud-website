@@ -11,7 +11,7 @@ test('owner can version, publish and restore templates without changing queued e
  try{
   await db.exec("alter table auth.users add email text,add email_confirmed_at timestamptz; create table netbud.customer_accounts(user_id uuid primary key,contact_id uuid,verified_email text); create function netbud.order_reference(uuid) returns text language sql as 'select ''620221401''::text'");
   await db.query("update auth.users set email='bilal@netbud.com.au',email_confirmed_at=now() where id=$1",[actors.owner]);
-  for(const file of ['20261203202043_owner_communications.sql','20261203222639_owner_mail_templates.sql','20261203223024_customer_fulfilment_notifications.sql','20261203223750_owner_customer_mail_scope.sql']){
+  for(const file of ['20261203202043_owner_communications.sql','20261203222639_owner_mail_templates.sql','20261203223024_customer_fulfilment_notifications.sql','20261203223750_owner_customer_mail_scope.sql','20261203224123_recorded_mail_subjects.sql']){
    await db.exec(await readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'));
   }
   const run=(action,data={},key=null,kind='order_received',actor=actors.owner)=>repo.rpc('netbud_mail_templates',{
@@ -63,10 +63,11 @@ test('owner can version, publish and restore templates without changing queued e
   assert.equal((await db.query('select status from netbud.outbox where id=$1',[milestone])).rows[0].status,'queued');
   await db.query("update netbud.outbox set status='expired' where id<>$1",[delivery.id]);
   const sender=new MockLaunchSender();
-  await dispatchLaunchMail({repo,sender,enabled:true});
+  await dispatchLaunchMail({repo,sender,enabled:true,recordDelivery:true});
   const recorded=sender.messages.get('netbud-'+delivery.id);
   assert.equal(recorded.to,'bilal@netbud.com.au');
   assert.match(recorded.subject,/^\[Test\]/);
+  assert.equal((await db.query('select dispatch_subject from netbud.outbox where id=$1',[delivery.id])).rows[0].dispatch_subject,recorded.subject);
   assert.equal((await run('list')).tests[0].status,'accepted');
   assert.equal((await run('list')).tests[0].delivered_at,null);
   assert.equal((await db.query("select has_function_privilege('authenticated','public.netbud_mail_templates(uuid,text,text,jsonb,uuid)','execute') as ok")).rows[0].ok,false);

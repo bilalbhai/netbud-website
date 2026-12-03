@@ -54,6 +54,6 @@ export async function runOperations(env,{repo,fetcher=fetch}={}){
  if(env.TRANSACTIONAL_EMAIL_ENABLED!=='true'||env.EMAIL_DOMAIN_VERIFIED!=='true'||env.EMAIL_OWNER_APPROVED!=='true')return {maintenance,email:'disabled'};
  const publicMail=!deployment.testOnly&&(deployment.guests||(env.PRODUCTION_NOTIFICATIONS_APPROVED==='true'&&['EMAIL_DELIVERY_VERIFIED','RECOVERY_VERIFIED','BUSINESS_CONFIGURATION_VERIFIED'].every(key=>env[key]==='true')));
  const sender=new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:env.RESEND_API_KEY,publicRecipients:publicMail,allowedRecipients:(env.EMAIL_ALLOWED_RECIPIENTS||'').split(',').map(x=>x.trim()).filter(Boolean),fetcher});
- let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true,publicOrigin:deployment.testOnly?undefined:deployment.origin.origin}))attempts++;
+ let attempts=0;while(attempts<3&&await dispatchLaunchMail({repo,sender,transportKey:env.OTP_TRANSPORT_KEY_HEX,enabled:true,recordDelivery:!deployment.testOnly,publicOrigin:deployment.testOnly?undefined:deployment.origin.origin}))attempts++;
  return {maintenance,attempts};
 }
