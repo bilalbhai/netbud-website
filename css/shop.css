@@ -249,3 +249,5 @@
   border-radius:20px;
   object-fit:cover;
   margin-bottom:20px}
+.shop-hero + .section .notice,
+.shop-hero ~ .section .notice { display: none; }
