@@ -1,5 +1,11 @@
 # NetBud full launch execution report
 
+## Custom-domain launch — 3 December 2026
+
+NetBud is live at [https://www.netbud.com.au](https://www.netbud.com.au) on Cloudflare Pages deployment `61302e55-6251-47c7-8a02-007d8d4b63d8` (reviewed 198-file artifact, source `cdb5fbe`). GoDaddy DNS now points `www` to `netbud-production.pages.dev`; `https://netbud.com.au` permanently redirects to the canonical `www` hostname. The production Worker and Turnstile widget were updated to the exact canonical hostname without changing encrypted secrets or payment gates.
+
+Hosted verification passed: homepage, checkout, customer account, `/api/config` and `/api/customer/config` return 200; customer ordering and LIVE Stripe flags are enabled; Stripe webhook GET returns 405 and a forged POST returns 401. Public DNS resolves the new CNAME. Both Forward Email MX records and the existing forwarding TXT record remain unchanged.
+
 ## Production activation — 3 December 2026
 
 **Operational production preview:** [https://netbud-production.pages.dev](https://netbud-production.pages.dev), Cloudflare Pages deployment `1f76f6d4-a146-476f-b8fa-88eb0a62e48f`, source `cdb5fbe`. Passwordless customer access, the authoritative 18-product catalogue, guest order intake, quote/fixed/mixed baskets, shipping/pickup, Stripe-hosted LIVE Checkout, signed Stripe webhooks and the private five-minute notification worker are enabled. Hosted configuration reports `guests:true` and `paymentsEnabled:true`; checkout/account return 200, webhook GET returns 405, forged webhook POST returns 401, and the privileged admin route remains 404. No test or real charge was created during activation.
