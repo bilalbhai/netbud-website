@@ -1,0 +1,9 @@
+{
+  "liveShopInitialAnimation": true,
+  "crossDomainRedirectNoReplay": true,
+  "newTabNoReplay": true,
+  "sessionCookie": true,
+  "adminExcluded": true,
+  "ordersCreated": 0,
+  "chargesCreated": 0
+}

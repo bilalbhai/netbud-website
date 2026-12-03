@@ -1,0 +1,42 @@
+[
+  {
+    "file": "css/public-theme.css",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "js/session-intro.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "js/products.min.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "checkout/checkout.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "account/profile-validation.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "account/phone-input.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "account/dashboard.js",
+    "matches": true,
+    "status": 200
+  },
+  {
+    "file": "admin/admin.js",
+    "matches": true,
+    "status": 200
+  }
+]

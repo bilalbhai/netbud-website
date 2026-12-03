@@ -1,6 +1,6 @@
 # NetBud production corrections — 4 December 2026
 
-Deployed to **https://www.netbud.com.au/**. Application release: **21d8123**; Cloudflare deployment **8c18fc7f**. Initial release **96560e5** / **9b19a478** was followed by a verified tablet-layout correction. Private notification worker version: **4caa92b5-e195-486f-9193-6c649fc19483**, existing five-minute schedule unchanged. Public-marketing-only privacy commit **6f279ea** is on `main`; no backend branch was merged into the publishing root.
+Deployed to **https://www.netbud.com.au/**. Application release: **21d8123**; Cloudflare deployment **8c18fc7f**. Initial release **96560e5** / **9b19a478** was followed by a verified tablet-layout correction. Private notification worker version: **4caa92b5-e195-486f-9193-6c649fc19483**, existing five-minute schedule unchanged. Public-marketing-only privacy commits **6f279ea** and **d38137d** are on `main`; no backend branch was merged into the publishing root.
 
 ## Completion table
 
@@ -86,7 +86,9 @@ Screenshots use the prior deployed artifact and the reviewed replacement with sy
 
 - **SMS:** an authorised transactional provider/sender and securely stored credentials would be needed. No subscription or SMS promise was introduced. Email and WhatsApp remain available.
 - **Pickup:** owner selects the relevant order and uses **Email order update / private pickup instructions** after confirming collection arrangements. Include the approved location, readiness/date/time and order number. The existing protected owner email workflow and audit history are reused; no address is released just because someone signs up or checks out.
-- **Address history:** the address was present in public marketing repository sources. Current `main` sources and deployed HTML/JS/config/schema now omit it. Historical Git commits remain accessible; no destructive history rewrite was performed. Search-engine caches were not independently verified or claimed purged.
+- **Address history:** the address was present in public marketing repository sources. Current `main` and development sources, metadata generators, current planning documents and deployed HTML/JS/config/schema now omit it. Development source cleanup commit: **064fce2**. Historical Git commits remain accessible; no destructive history rewrite was performed. Search-engine caches were not independently verified or claimed purged.
 - Notification rendering/idempotency and the updated private scheduler were verified; no new real confirmation email was sent merely to test the change. Previously working inbound forwarding and customer OTP delivery configuration were not altered.
 - For a code rollback, restore the prior reviewed Pages deployment **bbd8187b** and previous notification-worker version through Cloudflare. Keep the additive database objects and counter/history; **never renumber orders or reset the counter**. Reversing current advertised prices would need an explicit business decision and a forward change, not restoration of historical records.
 - No PACES repository, database, hosting or website was touched. Only its existing authorised image inside NetBud was displayed. No DNS/email-routing change, new payment attempt, refund, production test order or real charge was made.
+
+Machine-readable live evidence: [five-width results](commerce-corrections-live-results.json), [deployed asset comparison](commerce-corrections-artifact-matches.json), [production animation checks](commerce-corrections-live-intro.json). Actual unauthenticated production captures: [homepage form](screenshots/commerce-corrections/live-home-form-1440.png), [Our Work](screenshots/commerce-corrections/live-portfolio-1440.png).
