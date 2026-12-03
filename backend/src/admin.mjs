@@ -1,4 +1,6 @@
 import {fail,keys,text,uuid,digest} from './core.mjs';
+import {editableMailTypes,mailTemplateProblem} from '../public/mail-template-format.js';
+import {previewCustomerMail} from './launch-email.mjs';
 const fields={accept:['order_id'],reject:['order_id'],assign:['order_id','staff_id'],staff_permission:['staff_id','role','active'],invite:['email','role'],note:['order_id','note'],quote_draft:['order_id','item_id','amount_cents','deposit_cents','scope','milestones','validity_days'],quote_prepare:['order_id','version_id'],quote_accept:['order_id','version_id','evidence'],manual_payment:['order_id','item_id','amount_cents','kind','evidence','verified'],refund_approve:['order_id','amount_cents','reason'],production:['order_id','item_id','status'],complete:['order_id'],shipment:['order_id','shipment_id','status','tracking','dispatch_date','notes','items','pickup_confirmed'],enquiry_intake:['source','type','fields'],enquiry_assign:['enquiry_id','staff_id'],enquiry_status:['enquiry_id','status'],draft_email:['order_id','message'],request_artwork:['order_id','message'],request_payment:['order_id','message'],order_update:['order_id','message'],tracking_details:['order_id','message']};
 Object.assign(fields,{retention_hold:['order_id','hold','reason'],retention_record:['order_id','evidence','verified'],refund_record:['order_id','approval_id','evidence','verified'],proof_prepare:['order_id','item_id','manifest','reference','reviewed'],proof_approve:['order_id','item_id','proof_id','reply_hash','from_email','evidence','received_at','verified']});
 fields.dispute_review=['order_id','dispute','event_reference','evidence','verified'];
@@ -74,6 +76,45 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    if(typeof message!=='string'||!message.trim()||message.length>5000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(message))fail(400,'invalid_input');
    const key=uuid(request.headers.get('idempotency-key'));
    return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'send',p_data:value.data,p_key:key,p_hash:await digest(JSON.stringify(value.data))}));
+  }
+ }
+ if(path==='/api/admin/tracking-correction'&&request.method==='POST'){
+  const value=await body();keys(value,['shipment_id','order_id','previous','tracking']);
+  uuid(value.shipment_id);uuid(value.order_id);
+  if(!/^[A-Za-z0-9]{8,40}$/.test(value.tracking||'')||!(value.previous===null||/^[A-Za-z0-9]{8,40}$/.test(value.previous||'')))fail(400,'invalid_input');
+  return reply(200,await repo.rpc('netbud_correct_tracking',{
+   p_actor:identity.id,p_shipment:value.shipment_id,p_order:value.order_id,p_previous:value.previous,p_tracking:value.tracking
+  }));
+ }
+ if(path==='/api/admin/mail-templates'){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['kind']);
+   if(!Object.hasOwn(editableMailTypes,query.kind))fail(400,'invalid_input');
+   const state=await repo.rpc('netbud_mail_templates',{p_actor:identity.id,p_action:'list',p_kind:query.kind});
+   const sample=previewCustomerMail(query.kind);
+   return reply(200,{...state,sample:{subject:sample.subject,text:sample.text,order_number:'#620221401'}});
+  }
+  if(request.method==='POST'){
+   const input=await body();keys(input,['action','kind','data']);
+   if(!Object.hasOwn(editableMailTypes,input.kind))fail(400,'invalid_input');
+   const args={p_actor:identity.id,p_action:input.action,p_kind:input.kind};
+   if(input.action==='publish'){
+    keys(input.data,['version','expected']);
+    if(input.data.version!==null)uuid(input.data.version);
+    if(input.data.expected!==null)uuid(input.data.expected);
+    return reply(200,await repo.rpc('netbud_mail_templates',{...args,p_data:input.data}));
+   }
+   if(!['draft','test'].includes(input.action))fail(400,'invalid_input');
+   keys(input.data,input.action==='draft'?['subject','body']:['subject','body','expected_recipient']);
+   if(mailTemplateProblem(input.data.subject,input.data.body))fail(400,'invalid_input');
+   const key=uuid(request.headers.get('idempotency-key'));
+   let data=input.data;
+   if(input.action==='test'){
+    text(input.data.expected_recipient,3,254);
+    const preview=previewCustomerMail(input.kind,data);
+    data={subject:preview.subject,body:preview.text,expected_recipient:input.data.expected_recipient};
+   }
+   return reply(input.action==='test'?202:200,await repo.rpc('netbud_mail_templates',{...args,p_data:data,p_key:key}));
   }
  }
  if(request.method==='GET'){

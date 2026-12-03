@@ -81,3 +81,9 @@ main{padding-top:28px}h1{font-size:clamp(30px,3.3vw,48px)}.owner-orders{min-widt
   .owner-content td::before { content: attr(data-label); color: #4d594f; font-weight: 600; text-transform: capitalize; }
   .owner-content .record-link { white-space: normal !important; overflow-wrap: anywhere !important; }
 }
+.template-editor { max-width: 820px; padding: 18px; }
+.template-editor .order-shortcuts { margin-top: 14px; }
+.template-editor button[aria-pressed=true] { background: #345342; color: #fff; }
+.template-preview { background: #faf9f6; border: 1px solid #c2c8be; border-radius: 9px; padding: 18px; max-width: 700px; overflow-wrap: anywhere; }
+.template-preview-mobile { max-width: 340px; }
+.template-preview-text { white-space: pre-wrap; margin-top: 12px; }

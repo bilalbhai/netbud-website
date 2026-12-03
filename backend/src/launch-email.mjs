@@ -1,5 +1,6 @@
 // Server-only integration candidate. Nothing imports this from the public website.
 import {fail} from './core.mjs';
+import {applyMailTemplate, editableMailTypes} from '../public/mail-template-format.js';
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
@@ -31,6 +32,11 @@ Object.assign(titles,{owner_order_received:'New order to review',order_completed
 titles.delivery_check='Authorised email forwarding test';
 Object.assign(titles,{owner_quote_accepted:'Customer quote accepted',owner_requirements_received:'Homepage preview requirements received'});
 export function renderMail(message,context,code){
+ if(message.message_type==='owner_template_test'){
+  const test=context?.template_test;
+  if(message.recipient!=='bilal@netbud.com.au'||!test?.subject||!test?.body||/[\r\n]/.test(test.subject))throw Error('Invalid owner email test');
+  return {to:message.recipient,subject:'[Test] '+test.subject,text:'This example contains fictional order details.\n\n'+test.body};
+ }
  if(message.message_type==='personal_order_email'){
   const authored=context?.owner_message;
   if(!context?.production||!context?.reference||!authored?.subject||!authored?.body||/[\r\n]/.test(authored.subject))throw Error('Missing composed email context');
@@ -70,7 +76,19 @@ export function renderMail(message,context,code){
   if(message.message_type==='order_received'&&context.production){const summary=context.order;const lines=['Order Received!','Thank you for choosing NetBud! We’ve received your order and will review it within the next 24 hours.'];if(summary){for(const item of summary.items||[])lines.push(item.quantity+' × '+item.name);if(Number.isSafeInteger(summary.total_cents))lines.push('Total: '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(summary.total_cents/100));lines.push(summary.payment_summary?.outstanding_cents===0&&summary.payment_summary?.state==='paid_and_verified'?'Payment received — independently verified.':'Payment is awaiting verification or completion.');lines.push(summary.delivery==='pickup'?'Local Pickup — Westfield Parramatta Area, NSW 2150. We’ll email private collection details after your order is ready.':summary.delivery==='shipping'?'We’ll email dispatch details when your order ships.':'We’ll contact you with the next steps for your service.');}lines.push('Send Us Your Artwork: email orders@netbud.com.au with Order '+shownRef+', or send it via WhatsApp: https://wa.me/61425714451?text='+encodeURIComponent('Artwork for Order '+shownRef));text=lines.join('\n\n');}
   text=`Order ${shownRef}\n\n${text}\n\n`+(account?owner?`Review in your NetBud owner dashboard: ${account.replace('/account/','/admin/')}`:`View the recorded order in your NetBud account: ${account}`:context.production?'View your recorded order through your NetBud account when available.':'View recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.');
  }
- return {to:message.recipient,subject:message.message_type==='order_received'?`Order Received! Your NetBud Order ${shownRef}`:`NetBud | ${title}${ref?' | '+shownRef:''}`,text};
+ const email={to:message.recipient,subject:message.message_type==='order_received'?`Order Received! Your NetBud Order ${shownRef}`:`NetBud | ${title}${ref?' | '+shownRef:''}`,text};
+ return context?.mail_template&&Object.hasOwn(editableMailTypes,message.message_type)
+  ?applyMailTemplate(context.mail_template,shownRef,email):email;
+}
+export function previewCustomerMail(kind,template){
+ if(!Object.hasOwn(editableMailTypes,kind))fail(400,'invalid_input');
+ return renderMail({message_type:kind,recipient:'example@example.test'},{
+  reference:'620221401',production:true,account_url:'https://www.netbud.com.au/account/',
+  order:{delivery:'shipping',items:[{quantity:1,name:'Example business card'}],total_cents:5599,payment_summary:{state:'pending'}},
+  quote:{version:1,amount_cents:25000,scope:'Example website design and development',valid_until:'20 December 2026'},
+  draft:{body:kind==='tracking_details'?'Your example order has been dispatched. Sign in to view tracking.':'Please reply with your artwork when ready.'},
+  ...(template?{mail_template:template}:{})
+ });
 }
 export class MockLaunchSender {
  constructor(){this.messages=new Map();this.real=false;}

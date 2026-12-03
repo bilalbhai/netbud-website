@@ -22,10 +22,25 @@ try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:970}});
   let role='owner', sends=0;const errors=[];
+  const template={published:null,versions:[],tests:[],sample:{subject:'NetBud Order #620221401',text:'We will review your order within the next 24 hours.',order_number:'#620221401'}};
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
     if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:()=>{},logout:async()=>{}};'});
     if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/admin/mail-templates'){
+      assert.equal(role,'owner');
+      if(route.request().method()==='GET')return route.fulfill({json:template});
+      const request=route.request().postDataJSON();
+      if(request.action==='draft'){
+        const id='90000000-0000-4000-8000-000000000001';
+        template.versions.unshift({...request.data,id,created_at:order.date});
+        return route.fulfill({json:{id}});
+      }
+      if(request.action==='publish'){
+        template.published=request.data.version;return route.fulfill({json:{published:template.published}});
+      }
+      throw Error('Unexpected email template operation');
+    }
     if(url.pathname==='/api/admin/communications'&&route.request().method()==='POST'){
       const request=route.request().postDataJSON();
       assert.equal(role,'owner');
@@ -80,6 +95,16 @@ try{
   await page.getByRole('button',{name:'Download CSV',exact:true}).click();
   assert.equal((await downloaded).suggestedFilename(),'netbud-orders-page-1.csv');
   await page.screenshot({path:path.join(output,'business-exports-'+width+'.png')});
+  if(width<821)await page.locator('#owner-menu').click();
+  await page.locator('#templates-tab').click();
+  await page.getByLabel('Subject',{exact:true}).fill('Thanks for your order {{order_number}}');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await page.getByText('Draft saved.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Publish version',exact:true}).click();
+  await page.getByText('Template published for future notifications.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Mobile preview',exact:true}).click();
+  await page.locator('.template-preview-mobile').getByText('Thanks for your order #620221401',{exact:true}).waitFor();
+  await page.screenshot({path:path.join(output,'mail-templates-'+width+'.png')});
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');
