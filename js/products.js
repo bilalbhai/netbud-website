@@ -93,10 +93,9 @@ window.NETBUD_PRODUCTS = [
       1
     ],
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
-    "imageAlt": "A customer holds a phone near a tap-to-review display on a café counter (AI-generated illustrative scene)",
+    "imageAlt": "A customer holds a phone near a tap-to-review display on a café counter",
     "imageWidth": 764,
     "imageHeight": 515,
-    "imageCaption": "AI-generated product concept",
     "imageSmall": "images/nfc-google-review-small.webp"
   },
   {
@@ -189,10 +188,9 @@ window.NETBUD_PRODUCTS = [
       19
     ],
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
-    "imageAlt": "An ivory NFC business card on a warm wooden desk beside a laptop (AI-generated illustrative scene)",
+    "imageAlt": "An ivory NFC business card on a warm wooden desk beside a laptop",
     "imageWidth": 764,
     "imageHeight": 515,
-    "imageCaption": "AI-generated product concept",
     "imageSmall": "images/nfc-business-card-small.webp"
   },
   {
@@ -295,10 +293,9 @@ window.NETBUD_PRODUCTS = [
     ],
     "fulfilmentNote": "Owner confirmed the ten-original-human-designed-concept entry offer at A$79. Exact revision allowance, final formats and IP terms must still be recorded in the quote.",
     "headline": "10 Logo Concepts. One Brand You'll Love.",
-    "imageAlt": "A designer sketches logo ideas beside a screen showing a coral brand palette (AI-generated illustrative scene)",
+    "imageAlt": "A designer sketches logo ideas beside a screen showing a coral brand palette",
     "imageWidth": 764,
     "imageHeight": 501,
-    "imageCaption": "AI-generated illustrative scene",
     "imageSmall": "images/professional-logo-design-small.webp"
   },
   {
@@ -413,8 +410,7 @@ window.NETBUD_PRODUCTS = [
     },
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative landing page interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Landing page interface",
     "imageSmall": "images/demo-landing-small.webp"
   },
   {
@@ -529,8 +525,7 @@ window.NETBUD_PRODUCTS = [
     },
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative portfolio website interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Portfolio website interface",
     "imageSmall": "images/demo-portfolio-small.webp"
   },
   {
@@ -640,10 +635,9 @@ window.NETBUD_PRODUCTS = [
     ],
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "previewEligible": true,
-    "imageAlt": "Two business owners discuss a website on a laptop in a café (AI-generated illustrative scene)",
+    "imageAlt": "Two business owners discuss a website on a laptop in a café",
     "imageWidth": 764,
     "imageHeight": 501,
-    "imageCaption": "AI-generated illustrative scene",
     "websiteApproach": {
       "title": "Why custom-coded?",
       "intro": "A website planned around the business, with the scope and technical architecture agreed before development.",
@@ -775,8 +769,7 @@ window.NETBUD_PRODUCTS = [
     },
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative e-commerce website interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "E-commerce website interface",
     "imageSmall": "images/demo-store-small.webp"
   },
   {
@@ -897,8 +890,7 @@ window.NETBUD_PRODUCTS = [
     },
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative website redesign interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Website redesign interface",
     "imageSmall": "images/demo-redesign-small.webp"
   },
   {
@@ -985,8 +977,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative google business profile setup interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Google Business Profile setup interface",
     "imageSmall": "images/demo-profile-setup-small.webp"
   },
   {
@@ -1072,8 +1063,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Monthly scope, any separate setup fee, minimum term, notice period and cancellation arrangements are confirmed in writing before you agree. An enquiry does not activate a subscription.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative google business profile management interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Google Business Profile management interface",
     "imageSmall": "images/demo-profile-care-small.webp"
   },
   {
@@ -1161,8 +1151,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative seo setup & optimisation interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "SEO setup and optimisation interface",
     "imageSmall": "images/demo-seo-setup-small.webp"
   },
   {
@@ -1249,8 +1238,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Monthly scope, any separate setup fee, minimum term, notice period and cancellation arrangements are confirmed in writing before you agree. An enquiry does not activate a subscription.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative monthly seo management interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Monthly SEO management interface",
     "imageSmall": "images/demo-seo-monthly-small.webp"
   },
   {
@@ -1346,8 +1334,7 @@ window.NETBUD_PRODUCTS = [
     ],
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative social media content & management interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Social media content and management interface",
     "imageSmall": "images/demo-social-small.webp"
   },
   {
@@ -1435,8 +1422,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative business analytics & tracking setup interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Business analytics and tracking setup interface",
     "imageSmall": "images/demo-analytics-small.webp"
   },
   {
@@ -1524,8 +1510,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative domain & professional email setup interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Domain and professional email setup interface",
     "imageSmall": "images/demo-email-small.webp"
   },
   {
@@ -1617,8 +1602,7 @@ window.NETBUD_PRODUCTS = [
     "fulfilmentNote": "Confirm hosting platform/costs, maintenance allowance, support window and recurring terms before accepting a monthly order.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative website hosting & care interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Website hosting and care interface",
     "imageSmall": "images/demo-care-small.webp"
   },
   {
@@ -1700,8 +1684,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative online booking system setup interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Online booking system setup interface",
     "imageSmall": "images/demo-booking-small.webp"
   },
   {
@@ -1783,8 +1766,7 @@ window.NETBUD_PRODUCTS = [
     "note": "Your final quote depends on your requirements, project size and any extra features. We'll confirm the full price with you before starting.",
     "imageWidth": 1200,
     "imageHeight": 900,
-    "imageAlt": "Original illustrative digital invoicing system setup interface with fictional sample content",
-    "imageCaption": "Illustrative interface · Sample content",
+    "imageAlt": "Digital invoicing system setup interface",
     "imageSmall": "images/demo-invoice-small.webp"
   }
 ];
