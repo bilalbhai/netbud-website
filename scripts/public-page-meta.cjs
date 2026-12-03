@@ -14,7 +14,7 @@ module.exports=function metadata(html,file){
 
  html=html.replace(/(<meta name="robots" content=")[^"]*/,'$1'+(noindex.has(file)?'noindex, follow':'index, follow'));
  if(file==='index.html'&&!html.includes('id="netbud-organisation"')){
-  const org={'@context':'https://schema.org','@type':'Organization',name:'NetBud',url:origin,logo:origin+'/images/logo.svg',email:'bilal@netbud.com.au',telephone:'+61425714451',address:{'@type':'PostalAddress',streetAddress:'67-71 Great Western Highway',addressLocality:'Parramatta',addressRegion:'NSW',postalCode:'2150',addressCountry:'AU'},areaServed:['Sydney','Western Sydney','Australia']};
+  const org={'@context':'https://schema.org','@type':'Organization',name:'NetBud',url:origin,logo:origin+'/images/logo.svg',email:'bilal@netbud.com.au',telephone:'+61425714451',address:{'@type':'PostalAddress',addressLocality:'Parramatta',addressRegion:'NSW',postalCode:'2150',addressCountry:'AU'},areaServed:['Sydney','Western Sydney','Australia']};
   html=html.replace('</head>','<script id="netbud-organisation" type="application/ld+json">'+JSON.stringify(org)+'</script></head>');
  }
  if(file.startsWith('shop/')&&!html.includes('id="netbud-breadcrumbs"')){

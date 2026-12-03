@@ -40,7 +40,7 @@ A repository named `netbud-website` normally uses `https://YOUR-USERNAME.github.
 
 ## Before going live
 
-Review `js/config.js`: the contact email is `bilal@netbud.com.au` and the office is at 67-71 Great Western Highway, Parramatta, NSW 2150. The production address is `https://netbud.com.au`; generated product pages and sitemap use that domain.
+Review `js/config.js`: the contact email is `bilal@netbud.com.au` and the office is at Westfield Parramatta area, NSW 2150. The production address is `https://netbud.com.au`; generated product pages and sitemap use that domain.
 
 Forms need a configured external endpoint to deliver enquiries directly; GitHub Pages does not run a backend. Review the current form behaviour, draft privacy/terms pages, social links, `robots.txt` and `sitemap.xml` before launch. Never add passwords or secret API keys to browser JavaScript.
 
