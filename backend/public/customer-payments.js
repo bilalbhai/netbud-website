@@ -23,8 +23,8 @@
  const form=document.getElementById('payment-status');if(!form)return;
  const say=text=>{document.getElementById('feedback').textContent=text;},labels={creating:'Preparing checkout',uncertain:'Verification pending',open:'Awaiting payment',pending:'Awaiting payment',paid:'Payment confirmed',expired:'Checkout expired',failed:'Payment not completed',refunded:'Refund recorded'};
  const path=location.pathname.replace(/\/+$/,'');
- if(path==='/payment/success'){document.getElementById('payment-heading').textContent='Checking your payment';document.getElementById('return-copy').textContent='Returning from Stripe does not confirm payment. Check the recorded result below.';}
- if(path==='/payment/cancel'){document.getElementById('payment-heading').textContent='Checkout closed';document.getElementById('return-copy').textContent='No payment outcome is assumed. Check the recorded status before continuing.';}
+ if(path==='/payment/success'){document.getElementById('payment-heading').textContent='Checking your payment';document.getElementById('return-copy').textContent='We’re checking the payment recorded for your order. You can also find your order in My Account.';}
+ if(path==='/payment/cancel'){document.getElementById('payment-heading').textContent='Checkout closed';document.getElementById('return-copy').textContent='You can review your order and its recorded payment status before continuing.';}
  try{const order=sessionStorage.getItem('netbud-active-payment-order');if(uuid(order))document.getElementById('reference').value='NB-'+order.toUpperCase();}catch{}
  form.addEventListener('submit',async event=>{event.preventDefault();const buttons=[...form.querySelectorAll('button')];if(buttons.some(b=>b.disabled))return;buttons.forEach(b=>b.disabled=true);try{
   const match=/^NB-([A-F0-9-]{36})$/.exec(document.getElementById('reference').value.trim().toUpperCase());if(!match||!uuid(match[1]))throw Error('Enter the complete NetBud order reference from your account.');const order=match[1].toLowerCase();
