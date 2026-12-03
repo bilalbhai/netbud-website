@@ -21,8 +21,28 @@ const login=async f=>f.auth.handle(req('verify',{email,code:'123456'}));
 test('customer activation and captcha prerequisites default closed',async()=>{
  assert.equal(customerEnabled({}),false);const f=fixture({enabled:false});assert.equal((await f.auth.handle(req('request',{email,captchaToken:'synthetic'}))).status,503);assert.equal(f.calls.length,0);
 });
-test('native OTP creates basic accounts with no passwords, metadata roles, admin API or MFA calls',async()=>{
- const f=fixture();const r=await f.auth.handle(req('request',{email,captchaToken:'synthetic-turnstile'}));assert.equal(r.status,202);const call=f.calls[0];assert.ok(call.url.endsWith('/auth/v1/otp'));assert.deepEqual(JSON.parse(call.options.body),{email,create_user:true,gotrue_meta_security:{captcha_token:'synthetic-turnstile'}});assert.ok(!JSON.stringify(f.calls).includes('service_role'));
+test('returning OTP login cannot create a new account or require profile/password/MFA fields',async()=>{
+ const f=fixture();const r=await f.auth.handle(req('request',{email,captchaToken:'synthetic-turnstile'}));assert.equal(r.status,202);const call=f.calls[0];assert.ok(call.url.endsWith('/auth/v1/otp'));assert.deepEqual(JSON.parse(call.options.body),{email,create_user:false,gotrue_meta_security:{captcha_token:'synthetic-turnstile'}});assert.ok(!JSON.stringify(f.calls).includes('service_role'));
+});
+test('signup validates all contact fields before OTP, encrypts pending details and saves only after verification',async()=>{
+ const f=fixture(),profile={first_name:'Synthetic',last_name:'Customer',phone:'0412 345 678'};
+ for(const badProfile of [{}, {...profile,first_name:'   '},{...profile,last_name:''},{...profile,phone:'abc'},{...profile,phone:'0000'}]){
+  const r=await f.auth.handle(req('request',{mode:'signup',email,profile:badProfile,captchaToken:'synthetic'}));assert.equal(r.status,400);assert.equal(f.calls.length,0);
+ }
+ const r=await f.auth.handle(req('request',{mode:'signup',email,profile,captchaToken:'synthetic'}));assert.equal(r.status,202);assert.equal(JSON.parse(f.calls[0].options.body).create_user,true);
+ const pending=r.headers.get('set-cookie');assert.match(pending,/Secure; HttpOnly; SameSite=Strict/);assert.ok(!pending.includes(profile.first_name));assert.ok(!pending.includes('0412'));assert.equal(f.rpcCalls.filter(c=>c.name==='netbud_customer_profile').length,0);
+ const missing=await f.auth.handle(req('verify',{mode:'signup',email,code:'123456'}));assert.equal(missing.status,400);assert.equal(f.calls.filter(c=>c.url.endsWith('/verify')).length,0);
+ const wrong=await f.auth.handle(req('verify',{mode:'signup',email,code:'000000'},pending));assert.equal(wrong.status,400);assert.equal(f.rpcCalls.filter(c=>c.name==='netbud_customer_profile').length,0);
+ const verified=await f.auth.handle(req('verify',{mode:'signup',email,code:'123456'},pending));assert.equal(verified.status,200);const saved=f.rpcCalls.find(c=>c.name==='netbud_customer_profile');assert.equal(saved.args.p_user,user);assert.deepEqual(saved.args.p_profile,{first_name:'Synthetic',last_name:'Customer',phone:'+61412345678'});
+});
+test('pending signup expires and profile updates require a verified customer session and fixed email',async()=>{
+ const f=fixture(),profile={first_name:'Synthetic',last_name:'Customer',phone:'+44 20 7946 0958'};
+ const sent=await f.auth.handle(req('request',{mode:'signup',email,profile,captchaToken:'synthetic'}));const pending=sent.headers.get('set-cookie'),now=Date.now;
+ try{Date.now=()=>now()+300001;assert.equal((await f.auth.handle(req('verify',{mode:'signup',email,code:'123456'},pending))).status,400);}finally{Date.now=now;}
+ assert.equal((await f.auth.handle(req('profile',profile))).status,401);
+ const signed=await login(f),cookie=signed.headers.get('set-cookie');const updated=await f.auth.handle(req('profile',profile,cookie));assert.equal(updated.status,200);assert.equal(f.rpcCalls.at(-1).args.p_profile.phone,'+442079460958');
+ assert.equal((await f.auth.handle(req('profile',{...profile,email:'other@example.test'},cookie))).status,400);
+ assert.equal((await f.auth.handle(req('profile',{...profile,last_name:' '},cookie))).status,400);
 });
 test('staff emails receive consistent public response without customer account creation',async()=>{
  const f=fixture({staff:true});const r=await f.auth.handle(req('request',{email,captchaToken:'synthetic'}));assert.equal(r.status,202);assert.equal(f.calls.length,0);

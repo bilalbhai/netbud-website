@@ -2,7 +2,9 @@
 import {decodeJwt} from 'jose';
 import {ApiError,digest,networkKey} from './core.mjs';
 import {supabaseRepository} from './repository.mjs';
+import {validateCustomerProfile} from '../public/customer-profile-validation.js';
 const COOKIE='__Host-netbud-customer', MAX_AGE=2592000;
+const SIGNUP='__Host-netbud-signup';
 const b64=b=>btoa(String.fromCharCode(...b)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
 const validEmail=v=>typeof v==='string'&&v.length<=254&&/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(v);
@@ -15,6 +17,10 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
  const cookie=(value,seconds)=>`${COOKIE}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict`;
  async function seal(value){const iv=crypto.getRandomValues(new Uint8Array(12));const result=b64(iv)+'.'+b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(),new TextEncoder().encode(JSON.stringify(value)))));if(result.length>3800)bad(503,'authentication_unavailable');return result;}
  async function open(request){try{const v=request.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);if(!v||v.length>3800)throw Error();const [iv,data,...extra]=v.split('.');if(extra.length)throw Error();const c=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(iv)},await key(),bytes(data))));if(c.until<=Date.now()||!uuid(c.user)||!uuid(c.session)||!validEmail(c.email)||!/^[a-f0-9]{64}$/.test(c.nonce)||typeof c.access!=='string'||typeof c.refresh!=='string')throw Error();return c;}catch{bad(401,'email_verification_required');}}
+ function profile(value){const checked=validateCustomerProfile(value);if(!checked.valid)throw Object.assign(new ApiError(400,'invalid_profile'),{fields:checked.errors});return checked.value;}
+ const signupCookie=(value,age=300)=>`${SIGNUP}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
+ async function pendingProfile(request,email){try{const raw=request.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(SIGNUP+'='))?.slice(SIGNUP.length+1);if(!raw||raw.length>3000)throw Error();const [iv,data,...extra]=raw.split('.');if(extra.length)throw Error();const v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(iv)},await key(),bytes(data))));if(v.kind!=='signup'||v.until<=Date.now()||v.profile.email!==email)throw Error();return profile(v.profile);}catch{bad(400,'registration_details_required');}}
+ const saveProfile=(c,value=null)=>repo.rpc('netbud_customer_profile',{p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,p_profile:value?{first_name:value.first_name,last_name:value.last_name,phone:value.phone}:null});
  const authCall=(path,body,token)=>transport(env.SUPABASE_URL+'/auth/v1/'+path,{method:body?'POST':'GET',redirect:'manual',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(8000)});
  const rpc=(action,c,extra={})=>repo.rpc('netbud_customer_auth',{p_action:action,p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,...extra});
  function tokens(value,previous){
@@ -36,8 +42,8 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    if(!customerEnabled(env))return response(503,{error:'customer_login_unavailable'});
    const u=new URL(request.url);if(u.origin!==env.APP_ORIGIN)bad(404,'not_found');
    if(request.headers.get('sec-fetch-site')==='cross-site'||(request.headers.has('origin')&&request.headers.get('origin')!==env.APP_ORIGIN))bad(403,'origin_denied');
-   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote'].includes(action))bad(404,'not_found');
-   if(request.method!==(['config','session','orders'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
+   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote','profile'].includes(action))bad(404,'not_found');
+   if(action==='profile'?!['GET','POST'].includes(request.method):request.method!==(['config','session','orders'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
    if(request.method==='POST'&&(request.headers.get('origin')!==env.APP_ORIGIN||!request.headers.get('content-type')?.startsWith('application/json')))bad(403,'origin_denied');
    const network=request.headers.get('CF-Connecting-IP');if(!network)bad(503,'authentication_unavailable');
    const hash=await networkKey(network,env.RATE_LIMIT_HMAC_SECRET),limit=(label,max,seconds)=>repo.rpc('netbud_rate',{p_key:'customer-auth:'+label,p_max:max,p_seconds:seconds});
@@ -47,20 +53,26 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
     paymentsEnabled:env.PRODUCTION_GUEST_APPROVED==='true'&&env.PRODUCTION_CUSTOMER_AUTH_VERIFIED==='true'&&env.RECOVERY_VERIFIED==='true'&&env.BUSINESS_CONFIGURATION_VERIFIED==='true'&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'&&env.STRIPE_LIVE_APPROVED==='true'&&env.PAYMENTS_MODE==='live'});
    async function read(){const reader=request.body?.getReader();if(!reader)bad(400,'invalid_input');let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();bad(413,'request_too_large');}chunks.push(value);}const all=new Uint8Array(size);let at=0;for(const b of chunks){all.set(b,at);at+=b.length;}try{return JSON.parse(new TextDecoder().decode(all));}catch{bad(400,'invalid_input');}}
    if(action==='request'||action==='verify'){
-    const v=await read();if(!v||Array.isArray(v)||!validEmail(v.email)||Object.keys(v).some(k=>!['email',...(action==='request'?['captchaToken']:['code'])].includes(k)))bad(400,'invalid_input');
+    const v=await read();if(!v||Array.isArray(v)||!validEmail(v.email)||v.mode!==undefined&&!['login','signup'].includes(v.mode)||Object.keys(v).some(k=>!['email','mode',...(action==='request'?['captchaToken','profile']:['code'])].includes(k)))bad(400,'invalid_input');
+    const mode=v.mode||'login';let registration;
+    if(action==='request'&&mode==='signup'){if(!v.profile||Object.keys(v.profile).some(k=>!['first_name','last_name','phone'].includes(k)))bad(400,'invalid_profile');registration=profile({...v.profile,email:v.email});}
+    else if(action==='request'&&v.profile!==undefined)bad(400,'invalid_input');
     const email=v.email.toLowerCase(),emailHash=await networkKey(email,env.RATE_LIMIT_HMAC_SECRET);
     if(action==='request'){
      if(typeof v.captchaToken!=='string'||!v.captchaToken||v.captchaToken.length>2048)bad(403,'bot_verification_required');
      for(const [label,max,seconds] of [['send:'+emailHash,1,60],['email-hour:'+emailHash,5,3600],['send-network:'+hash,10,3600],['send-global',90,86400]])if(!await limit(label,max,seconds))bad(429,'rate_limited');
      const eligible=await repo.rpc('netbud_customer_auth',{p_action:'eligible',p_email:email});
-     if(eligible.eligible){const r=await authCall('otp',{email,create_user:true,gotrue_meta_security:{captcha_token:v.captchaToken}});if(!r.ok)bad(r.status===429?429:503,r.status===429?'rate_limited':'email_delivery_unavailable');}
-     return response(202,{requested:true,message:'If eligible, a six-digit code will arrive by email. It expires in five minutes.',retryAfter:60});
+     if(eligible.eligible){const r=await authCall('otp',{email,create_user:mode==='signup',gotrue_meta_security:{captcha_token:v.captchaToken}});if(!r.ok&&!(mode==='login'&&[400,403,404].includes(r.status)))bad(r.status===429?429:503,r.status===429?'rate_limited':'email_delivery_unavailable');}
+     const result=await response(202,{requested:true,message:'If eligible, a six-digit code will arrive by email. It expires in five minutes.',retryAfter:60});
+     result.headers.append('Set-Cookie',registration?signupCookie(await seal({kind:'signup',profile:registration,until:Date.now()+300000})):signupCookie('',0));return result;
     }
     if(typeof v.code!=='string'||!/^\d{6}$/.test(v.code))bad(400,'invalid_code');
     if(!await limit('verify:'+emailHash,5,300)||!await limit('verify-global',1000,86400))bad(429,'rate_limited');
+    if(mode==='signup')registration=await pendingProfile(request,email);
     const r=await authCall('verify',{email,token:v.code,type:'email'});if(!r.ok)bad(r.status===429?429:400,r.status===429?'rate_limited':'invalid_or_expired_code');
     const c=tokens(await r.json());if(c.email!==email)bad(401,'email_verification_required');c.hash=await digest(c.nonce);await rpc('enrol',c);c.changed=true;
-    return response(200,{authenticated:true},c);
+    if(registration)await saveProfile(c,registration);
+    const result=await response(200,{authenticated:true},c);result.headers.append('Set-Cookie',signupCookie('',0));return result;
    }
    if(action==='logout'){
     const c=await open(request);c.hash=await digest(c.nonce);
@@ -69,10 +81,14 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    }
    const c=await identity(request);
    if(action==='accept-quote'){const data=await read();if(Object.keys(data).length!==1||!uuid(data.version_id))bad(400,'invalid_input');return response(200,await rpc('accept_quote',c,{p_order:data.version_id}),c);}
-   if(action==='session')return response(200,{authenticated:true,email:c.email,expiresAt:c.until},c);
+   if(action==='profile'){
+    let value;if(request.method==='POST'){const input=await read();if(!input||Array.isArray(input)||Object.keys(input).some(k=>!['first_name','last_name','phone'].includes(k)))bad(400,'invalid_input');value=profile({...input,email:c.email});}
+    return response(200,{profile:await saveProfile(c,value)},c);
+   }
+   if(action==='session')return response(200,{authenticated:true,email:c.email,expiresAt:c.until,profile:await saveProfile(c)},c);
    const order=u.searchParams.get('order'),page=Number(u.searchParams.get('page')||0);if((order&&!uuid(order))||!Number.isSafeInteger(page)||page<0||page>10000||[...u.searchParams.keys()].some(k=>!['page','order'].includes(k)))bad(400,'invalid_input');
    const result=await rpc('orders',c,{p_order:order||null,p_page:page});if(order&&!result.orders.length)bad(404,'not_found');return response(200,result,c);
-  }catch(error){const status=error instanceof ApiError?error.status:503;const r=await response(status,{error:error instanceof ApiError?error.code:'authentication_unavailable'});if(status===401||status===403)r.headers.set('Set-Cookie',cookie('',0));return r;}
+  }catch(error){const status=error instanceof ApiError?error.status:503;const r=await response(status,{error:error instanceof ApiError?error.code:'authentication_unavailable',...(error.code==='invalid_profile'&&error.fields?{fields:error.fields}:{})});if(status===401||status===403)r.headers.set('Set-Cookie',cookie('',0));return r;}
  }
  return {handle,identity,async decorate(response,c){if(c.changed)response.headers.set('Set-Cookie',cookie(await seal(c),Math.max(0,Math.floor((c.until-Date.now())/1000))));return response;}};
 }

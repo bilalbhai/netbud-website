@@ -30,6 +30,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
  if(environment==='production'){delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];appFiles['admin/setup/index.html']='production-setup.html';appFiles['admin/setup/setup.js']='production-setup.js';appFiles['admin/setup/login.css']='production-email.css';appFiles['account/index.html']='customer-account.html';appFiles['account/account.js']='customer-account.js';appFiles['account/account.css']='customer-account.css';appFiles['account/privacy/index.html']='customer-privacy.html';appFiles['checkout/customer.js']='customer-checkout.js';appFiles['payment/payment.js']='customer-payments.js';for(const dest of ['payment/index.html','payment/success/index.html','payment/cancel/index.html'])appFiles[dest]='customer-payment.html';}
+ if(environment==='production')appFiles['account/profile-validation.js']='customer-profile-validation.js';
  if(environment==='production'){
   const script=await readFile(path.join(root,'js/storefront.js'));
   await writeFile(path.join(publicDir,'js/storefront.js'),script);
@@ -49,6 +50,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  }
  const transform=(text,destination)=>{
   if(environment==='production'&&['account/index.html','admin/index.html'].includes(destination))text=text.replace('</body>','<script src="/account/preview-dashboard.js?v=preview50-v1" defer></script></body>');
+  if(environment==='production'&&destination==='admin/index.html')text=text.replace('<button id="enquiries-tab"','<button id="customers-tab" type="button" hidden>Customers</button><button id="enquiries-tab"');
   if(destination.endsWith('.html')){
    text=text.replace('Synthetic local workspace only. No actual MFA login, real mail, payment gateway or live carrier connection. All figures come from the local test database.','Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.');
    if(destination==='admin/index.html'){
