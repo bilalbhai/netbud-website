@@ -5,6 +5,9 @@
   document.querySelectorAll('.notice').forEach(function (notice) {
     if (/no payment is taken|your final quote depends on your requirements/i.test(notice.textContent || '')) notice.remove();
   });
+  document.querySelectorAll('.shop-hero .small.muted').forEach(function (label) {
+    if (/Australian business/i.test(label.textContent || '')) label.remove();
+  });
 
   var config = window.NETBUD_CONFIG || {};
   var products = Array.isArray(window.NETBUD_PRODUCTS) ? window.NETBUD_PRODUCTS : [];
