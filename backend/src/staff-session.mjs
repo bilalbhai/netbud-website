@@ -1,6 +1,6 @@
 import {supabaseAuth} from './auth.mjs';
 import {supabaseRepository} from './repository.mjs';
-import {networkKey,fail} from './core.mjs';
+import {networkKey,fail,keys} from './core.mjs';
 const COOKIE='__Host-netbud-staff',AGE=30*86400;
 const encode=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const decode=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
@@ -20,14 +20,17 @@ export function createStaffSession({env,repo=supabaseRepository(env),fetcher=fet
    let v;
    if(request.method==='POST'){
     if(!request.headers.get('content-type')?.startsWith('application/json'))fail(415,'json_required');
-    const raw=await request.text();if(raw.length>6000)fail(413,'request_too_large');const b=JSON.parse(raw);
-    if(Object.keys(b).some(k=>!['access_token','refresh_token','expires_in','remember'].includes(k))||typeof b.access_token!=='string'||typeof b.refresh_token!=='string'||!b.refresh_token||b.refresh_token.length>2000||!Number.isFinite(b.expires_in)||b.expires_in<=0)fail(400,'invalid_input');
+    const reader=request.body?.getReader();if(!reader)fail(400,'invalid_input');let size=0,raw='';const decoder=new TextDecoder();
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>6000){await reader.cancel();fail(413,'request_too_large');}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
+    let b;try{b=JSON.parse(raw);}catch{fail(400,'invalid_input');}keys(b,['access_token','refresh_token','expires_in','remember']);
+    if(typeof b.access_token!=='string'||typeof b.refresh_token!=='string'||!b.refresh_token||b.refresh_token.length>2000||typeof b.remember!=='boolean'||!Number.isFinite(b.expires_in)||b.expires_in<=0)fail(400,'invalid_input');
     const identity=await verify(request,b.access_token);v={access:b.access_token,refresh:b.refresh_token,exp:Date.now()+Math.min(b.expires_in,3600)*1000,until:Date.now()+(b.remember?AGE:8*3600)*1000,user:identity.id,session:identity.sessionId};
    }else if(request.method==='GET'){
     v=await open(request);
     if(v.exp<=Date.now()+60000){const r=await fetcher(env.SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:v.refresh}),signal:AbortSignal.timeout(10000)});if(!r.ok)fail(r.status>=500?503:401,'authentication_required');const b=await r.json();if(typeof b.access_token!=='string'||typeof b.refresh_token!=='string'||!Number.isFinite(b.expires_in))fail(401,'authentication_required');v={...v,access:b.access_token,refresh:b.refresh_token,exp:Date.now()+b.expires_in*1000};}
     const identity=await verify(request,v.access);if(identity.id!==v.user||identity.sessionId!==v.session)fail(401,'authentication_required');
    }else if(request.method==='DELETE'){
+    headers['Set-Cookie']=cookie('',0);
     v=await open(request);const r=await fetcher(env.SUPABASE_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+v.access},signal:AbortSignal.timeout(10000)});if(!r.ok&&r.status!==401)fail(503,'logout_unavailable');headers['Set-Cookie']=cookie('',0);return Response.json({signed_out:true},{headers});
    }else fail(405,'method_not_allowed');
    const sealed=await seal(v);if(sealed.length>3800)fail(503,'session_unavailable');headers['Set-Cookie']=cookie(sealed,Math.max(0,Math.floor((v.until-Date.now())/1000)));

@@ -17,3 +17,17 @@ test('AAL1 customer tokens cannot create a staff remembered session',async()=>{
  const handler=createStaffSession({env,repo:{rpc:async()=>true},authenticate:async()=>{throw {status:403,code:'mfa_required'};}});
  const r=await handler(new Request(origin+'/api/staff-session',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({access_token:'customer-aal1',refresh_token:'private',expires_in:3600,remember:true})}),'network');assert.equal(r.status,403);
 });
+test('logout expires the browser cookie even when upstream revocation fails, without falsely claiming revocation',async()=>{
+ const handler=createStaffSession({env,repo:{rpc:async()=>true},authenticate:async()=>({id:'owner',sessionId:'session',aal:'aal2'}),fetcher:async()=>{throw Error('PRIVATE_PROVIDER_DETAIL');}});
+ const saved=await handler(new Request(origin+'/api/staff-session',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({access_token:'verified',refresh_token:'private',expires_in:3600,remember:true})}),'network');
+ const cookie=saved.headers.get('set-cookie').split(';')[0];
+ const response=await handler(new Request(origin+'/api/staff-session',{method:'DELETE',headers:{Origin:origin,Cookie:cookie}}),'network');
+ assert.equal(response.status,503);assert.match(response.headers.get('set-cookie'),/Max-Age=0/);assert.deepEqual(await response.json(),{error:'session_unavailable'});
+});
+test('malformed, extra-field and oversized staff-session bodies are rejected before credential verification',async()=>{
+ let verifications=0;const handler=createStaffSession({env,repo:{rpc:async()=>true},authenticate:async()=>{verifications++;throw Error('must not run');}});
+ for(const [body,status] of [['null',400],['{',400],['{"password":"never accepted"}',400],[' '.repeat(6001),413]]){
+  const response=await handler(new Request(origin+'/api/staff-session',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body}),'network');assert.equal(response.status,status);
+ }
+ assert.equal(verifications,0);
+});

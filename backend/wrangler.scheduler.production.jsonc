@@ -7,7 +7,7 @@
  "triggers":{"crons":["*/5 * * * *"]},
  "vars":{
   "ENVIRONMENT":"production",
-  "APP_ORIGIN":"https://netbud-production.pages.dev",
+  "APP_ORIGIN":"https://www.netbud.com.au",
   "SUPABASE_PROJECT_REF":"qaydlwohoeumjxbsihcf",
   "SUPABASE_URL":"https://qaydlwohoeumjxbsihcf.supabase.co",
   "SUPABASE_PUBLISHABLE_KEY":"sb_publishable_FQzZbvtgKtvfpXIv_lfQ5g_VqNBo6mV",
