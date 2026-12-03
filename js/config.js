@@ -11,7 +11,7 @@ window.NETBUD_CONFIG = {
   phoneNumber: "0425714451",
   phoneDisplay: "0425 714 451",
   whatsappNumber: "61425714451", // International digits only; no + or spaces.
-  businessLocation: "67-71 Great Western Highway, Parramatta, NSW 2150",
+  businessLocation: "Westfield Parramatta area, NSW 2150",
   serviceAreas: ["Parramatta", "Fairfield", "Liverpool", "Blacktown", "Western Sydney", "Greater Sydney"],
   currency: "AUD", // INR is supported for a separately priced Indian storefront; this does not convert prices.
   locale: "en-AU",
