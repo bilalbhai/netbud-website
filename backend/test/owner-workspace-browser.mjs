@@ -27,6 +27,15 @@ try{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
     if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:()=>{},logout:async()=>{}};'});
     if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/admin/staff-management'){
+      assert.equal(role,'owner');
+      if(url.searchParams.has('id'))return route.fulfill({json:{rows:[{action:'order_accepted',created_at:order.date}]}});
+      if(route.request().method()==='POST'){
+        assert.equal(route.request().postDataJSON().action,'revoke');
+        return route.fulfill({json:{changed:true}});
+      }
+      return route.fulfill({json:{rows:[{user_id:'90000000-0000-4000-8000-000000000003',display_name:'Example staff',email:'staff@example.test',role:'support',active:true}]}});
+    }
     if(url.pathname==='/api/admin/mail-templates'){
       assert.equal(role,'owner');
       if(route.request().method()==='GET')return route.fulfill({json:template});
@@ -105,6 +114,15 @@ try{
   await page.getByRole('button',{name:'Mobile preview',exact:true}).click();
   await page.locator('.template-preview-mobile').getByText('Thanks for your order #620221401',{exact:true}).waitFor();
   await page.screenshot({path:path.join(output,'mail-templates-'+width+'.png')});
+  if(width<821)await page.locator('#owner-menu').click();
+  await page.locator('#staff-tab').click();
+  await page.getByText('Example staff · Customer Support · Active',{exact:true}).click();
+  await page.getByRole('button',{name:'View recent activity',exact:true}).click();
+  await page.getByText('order accepted',{exact:false}).waitFor();
+  await page.screenshot({path:path.join(output,'staff-management-'+width+'.png')});
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Revoke staff sessions',exact:true}).click();
+  await page.getByText('Staff settings updated.',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');

@@ -78,6 +78,25 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'send',p_data:value.data,p_key:key,p_hash:await digest(JSON.stringify(value.data))}));
   }
  }
+ if(path==='/api/admin/staff-management'){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['search','page','id']);
+   if(query.id)uuid(query.id);
+   if(query.search&&query.search.length>120)fail(400,'invalid_input');
+   if(query.page&&!/^(?:[1-9][0-9]{0,2}|1000)$/.test(query.page))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_staff',{p_actor:identity.id,p_action:query.id?'activity':'list',p_data:query}));
+  }
+  if(request.method==='POST'){
+   const value=await body();keys(value,['action','data']);
+   if(!['edit','suspend','reactivate','remove','revoke'].includes(value.action))fail(400,'invalid_input');
+   keys(value.data,value.action==='edit'?['id','name','role']:['id']);uuid(value.data.id);
+   if(value.action==='edit'){
+    if(!['designer','fulfilment','support'].includes(value.data.role)||typeof value.data.name!=='string')fail(400,'invalid_input');
+    if(value.data.name)text(value.data.name,1,120);
+   }
+   return reply(200,await repo.rpc('netbud_owner_staff',{p_actor:identity.id,p_action:value.action,p_data:value.data}));
+  }
+ }
  if(path==='/api/admin/tracking-correction'&&request.method==='POST'){
   const value=await body();keys(value,['shipment_id','order_id','previous','tracking']);
   uuid(value.shipment_id);uuid(value.order_id);
