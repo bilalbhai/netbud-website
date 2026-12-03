@@ -31,6 +31,12 @@ Object.assign(titles,{owner_order_received:'New order to review',order_completed
 titles.delivery_check='Authorised email forwarding test';
 Object.assign(titles,{owner_quote_accepted:'Customer quote accepted',owner_requirements_received:'Homepage preview requirements received'});
 export function renderMail(message,context,code){
+ if(message.message_type==='personal_order_email'){
+  const authored=context?.owner_message;
+  if(!context?.production||!context?.reference||!authored?.subject||!authored?.body||/[\r\n]/.test(authored.subject))throw Error('Missing composed email context');
+  const ref=/^[0-9]{9}$/.test(context.reference)?'#'+context.reference:context.reference;
+  return {to:message.recipient,subject:authored.subject,text:authored.body+'\n\nNetBud Order '+ref};
+ }
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';const shownRef=/^\d{9}$/.test(String(ref))?'#'+ref:ref;
  let text;

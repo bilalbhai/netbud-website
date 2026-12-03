@@ -27,7 +27,7 @@ try{
     if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:()=>{},logout:async()=>{}};'});
     if(!url.pathname.startsWith('/api/'))return route.continue();
     assert.equal(route.request().method(),'GET');
-    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},order:{...order,customer:{name:order.name},delivery:'pickup',items:[]}};
+    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
     const resource=url.pathname.split('/').at(-1);
     if(role!=='owner'&&['staff','operations','customers','reports'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
     if(!Object.hasOwn(data,resource))throw Error('Unexpected API '+resource);
@@ -38,14 +38,16 @@ try{
   if(label==='before'){await page.locator('#table tbody button').waitFor();await page.screenshot({path:path.join(output,'before-'+width+'.png')});await context.close();continue;}
   const checkOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await page.getByText('Review overdue',{exact:false}).waitFor();await checkOverflow();
-  await page.screenshot({path:path.join(output,'after-overview-'+width+'.png')});
-  await page.locator('#attention button').click();await page.locator('#detail h2').getByText('Order #620221401',{exact:true}).waitFor();
+  await page.screenshot({path:path.join(output,label+'-overview-'+width+'.png')});
+  await page.getByRole('button',{name:'Open '+order.reference,exact:true}).click();await page.locator('#detail h2').getByText('Order #620221401',{exact:true}).waitFor();
   await page.locator('.order-shortcuts').getByRole('button',{name:'Accept order',exact:true}).click();assert.equal(await page.locator('#action').inputValue(),'accept');await checkOverflow();
-  await page.locator('#detail').screenshot({path:path.join(output,'after-order-detail-'+width+'.png')});
+  await page.getByText('Send an email to this customer',{exact:true}).click();await page.getByText('To customer@example.test',{exact:true}).waitFor();
+  await page.locator('#detail').screenshot({path:path.join(output,label+'-order-detail-'+width+'.png')});
   await page.reload();await page.getByRole('heading',{name:'Orders',exact:true}).waitFor();await page.locator('#table tbody button').waitFor();
-  await page.screenshot({path:path.join(output,'after-orders-'+width+'.png')});
+  await page.screenshot({path:path.join(output,label+'-orders-'+width+'.png')});
   if(width<821){await page.locator('#owner-menu').click();assert.equal(await page.locator('#owner-sidebar').isVisible(),true);}
-  await page.locator('#notifications-tab').click();await page.locator('#table').getByText('delivered',{exact:true}).waitFor();
+  await page.locator('#notifications-tab').click();await page.locator('#table article').getByText('Delivered',{exact:true}).waitFor();
+  await page.screenshot({path:path.join(output,'email-history-'+width+'.png')});
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');
