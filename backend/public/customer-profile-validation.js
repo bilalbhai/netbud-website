@@ -1,4 +1,11 @@
-// Shared public/server validation. This module contains no credentials or identities.
+// Shared public/server validation with full international numbering metadata.
+import {parsePhoneNumberFromString,getCountries,getCountryCallingCode} from 'libphonenumber-js/max';
+export function normalisePhone(raw,country='AU'){
+ if(typeof raw!=='string'||raw.length>64||!/^[+\d\s().-]+$/.test(raw.trim()))return '';
+ try{let value=raw.trim();if(value.startsWith('00'))value='+'+value.slice(2);const parsed=parsePhoneNumberFromString(value,country);return parsed?.isValid()?parsed.number:'';}catch{return '';}
+}
+export function phoneCountry(raw){try{return parsePhoneNumberFromString(raw)?.country||'AU';}catch{return 'AU';}}
+export function countryOptions(){const names=new Intl.DisplayNames(['en'],{type:'region'});return getCountries().map(country=>({country,name:names.of(country)||country,code:getCountryCallingCode(country),flag:Array.from(country,c=>String.fromCodePoint(c.charCodeAt(0)+127397)).join('')})).sort((a,b)=>a.country==='AU'?-1:b.country==='AU'?1:a.name.localeCompare(b.name));}
 export function validateCustomerProfile(input){
  const value={},errors={};
  for(const key of ['first_name','last_name']){
@@ -7,11 +14,8 @@ export function validateCustomerProfile(input){
  }
  value.email=typeof input?.email==='string'?input.email.trim().toLowerCase():'';
  if(value.email.length>254||! /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(value.email))errors.email='Enter a valid email address.';
- const raw=typeof input?.phone==='string'?input.phone.trim():'';let phone=raw.replace(/[\s().-]/g,'');
- if(phone.startsWith('00'))phone='+'+phone.slice(2);
- if(/^0[23478]\d{8}$/.test(phone))phone='+61'+phone.slice(1);
- if(/^1[38]00\d{6}$/.test(phone))phone='+61'+phone;
- if(!/^[+\d\s().-]+$/.test(raw)||!/^\+[1-9]\d{7,14}$/.test(phone))errors.phone='Enter an Australian number (e.g. 0412 345 678) or an international number with +country code.';
+ const phone=normalisePhone(input?.phone,input?.phone_country||'AU');
+ if(!phone)errors.phone='Enter a valid phone number for your selected country.';
  value.phone=phone;
  return {value,errors,valid:!Object.keys(errors).length};
 }

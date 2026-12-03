@@ -11,6 +11,9 @@ importers:
       jose:
         specifier: 6.1.3
         version: 6.1.3
+      libphonenumber-js:
+        specifier: 1.13.18
+        version: 1.13.18
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.3.14
@@ -188,6 +191,9 @@ packages:
   jose@6.1.3:
     resolution: {integrity: sha512-0TpaTfihd4QMNwrz/ob2Bp7X04yuxJkjRGi4aKmOqwhov54i6u79oCv7T+C7lo70MKH6BesI3vscD1yb/yzKXQ==}
 
+  libphonenumber-js@1.13.18:
+    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
+
 snapshots:
 
   '@electric-sql/pglite@0.3.14': {}
@@ -300,3 +306,5 @@ snapshots:
       '@esbuild/win32-x64': 0.28.2
 
   jose@6.1.3: {}
+
+  libphonenumber-js@1.13.18: {}

@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {build} from 'esbuild';
 import {paidPreviewCopy} from './src/preview-copy.mjs';
+import {correctPublicText,correctMain,correctProducts} from './src/public-corrections.mjs';
+import vm from 'node:vm';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const top=new Set(['about','cart','contact','css','custom-websites','free-preview','how-it-works','images','js','portfolio','previews','pricing','privacy','product','services','shop','terms','thank-you']);
 const ext=new Set(['.html','.css','.js','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.mp4','.webm']);
@@ -25,12 +27,18 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   if(name.split('/').some(p=>p.startsWith('.')||/^(node_modules|backend|docs|private-backups|tmp)$/i.test(p)))continue;
   const source=path.join(root,name);if(!marketingCommit&&!(await lstat(source)).isFile())throw Error('Non-file asset rejected');
   let bytes=marketingCommit?execFileSync('git',['show',marketingCommit+':'+name],{cwd:root,maxBuffer:50000000}):await readFile(source);
+  if(environment==='production'&&/^js\/(main|products|config)(\.min)?\.js$/.test(name)){
+   const kind=name.split('/')[1].split('.')[0],raw=execFileSync('git',['show',marketingCommit+':js/'+kind+'.js'],{cwd:root,maxBuffer:50000000}).toString('utf8');let text;
+   if(kind==='main')text=correctMain(raw);else{const context={window:{}};vm.runInNewContext(raw,context,{timeout:1000});const key=kind==='products'?'NETBUD_PRODUCTS':'NETBUD_CONFIG';let data=context.window[key];if(kind==='products')data=correctProducts(data);if(kind==='config')for(const project of data.portfolio||[]){project.status='';if(project.demonstration)project.industry=project.industry.replace('fictional concept','design concept');}text='window.'+key+'='+JSON.stringify(data)+';';}
+   bytes=Buffer.from((await build({stdin:{contents:correctPublicText(text,name),resolveDir:root},write:false,minify:name.includes('.min.'),target:'es2020'})).outputFiles[0].text);
+  }
   if(environment==='production'&&(/\.(html|xml)$/.test(name)||/^js\/.*\.js$/.test(name)))bytes=Buffer.from(paidPreviewCopy(bytes.toString('utf8')));
+  if(environment==='production'&&/\.(html|xml|js)$/.test(name))bytes=Buffer.from(correctPublicText(bytes.toString('utf8'),name));
   await mkdir(path.dirname(path.join(publicDir,name)),{recursive:true});await writeFile(path.join(publicDir,name),bytes);manifest.push({path:name,sha256:sha(bytes),unchanged:true});
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
  if(environment==='production'){delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];appFiles['admin/setup/index.html']='production-setup.html';appFiles['admin/setup/setup.js']='production-setup.js';appFiles['admin/setup/login.css']='production-email.css';appFiles['account/index.html']='customer-account.html';appFiles['account/account.js']='customer-account.js';appFiles['account/account.css']='customer-account.css';appFiles['account/privacy/index.html']='customer-privacy.html';appFiles['checkout/customer.js']='customer-checkout.js';appFiles['payment/payment.js']='customer-payments.js';for(const dest of ['payment/index.html','payment/success/index.html','payment/cancel/index.html'])appFiles[dest]='customer-payment.html';}
- if(environment==='production'){appFiles['account/profile-validation.js']='customer-profile-validation.js';appFiles['account/dashboard.js']='customer-dashboard.js';appFiles['account/experience.css']='customer-experience.css';}
+ if(environment==='production'){appFiles['account/profile-validation.js']='customer-profile-validation.js';appFiles['account/phone-input.js']='phone-input.js';appFiles['images/au-flag.svg']='au-flag.svg';appFiles['account/dashboard.js']='customer-dashboard.js';appFiles['account/experience.css']='customer-experience.css';appFiles['js/session-intro.js']='session-intro.js';appFiles['js/public-arrival.js']='public-arrival.js';appFiles['css/public-theme.css']='public-theme.css';}
  if(environment==='production'){
   const script=await readFile(path.join(root,'js/storefront.js'));
   await writeFile(path.join(publicDir,'js/storefront.js'),script);
@@ -38,7 +46,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   if(existing)existing.sha256=sha(script);else manifest.push({path:'js/storefront.js',sha256:sha(script),application:true});
   for(const file of manifest.filter(x=>x.path.endsWith('.html'))){
    const target=path.join(publicDir,file.path);let html=await readFile(target,'utf8');
-   html=html.replace('</body>','<script src="/js/storefront.js?v=20261203" defer></script></body>');
+   html=html.replace('</body>','<script src="/js/storefront.js?v=20261204" defer></script></body>');
    await writeFile(target,html);file.sha256=sha(html);
   }
  }
@@ -95,9 +103,15 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    text=text.replaceAll('Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.','NetBud staff workspace. Access is restricted to authorised staff.');
    text=text.replaceAll('Isolated staging only. Use synthetic details and owner-approved test addresses. Test payments are disabled. Real email tests require separate owner approval.','Guest checkout. Payment and order confirmation are recorded separately.');
   }
+  if(environment==='production'){
+   text=correctPublicText(text,destination);
+   if(destination.endsWith('.html')&&!destination.startsWith('admin/'))text=publicHead(text);
+  }
   return text;
  };
- for(const [dest,source] of Object.entries(appFiles)){const data=transform(await readFile(new URL('./public/'+source,import.meta.url),'utf8'),dest);await mkdir(path.dirname(path.join(publicDir,dest)),{recursive:true});await writeFile(path.join(publicDir,dest),data);manifest.push({path:dest,sha256:sha(data),application:true});}
+ function publicHead(text){text=text.replace(/<script[^>]+src="[^\"]*brand-arrival(?:\.min)?\.js[^\"]*"[^>]*><\/script>/g,'');text=text.replace('</head>','<link rel="stylesheet" href="/css/brand-arrival.min.css"><link rel="stylesheet" href="/css/public-theme.css"><script src="/js/session-intro.js"></script></head>');if(!text.includes('id="brand-boot-screen"'))text=text.replace(/(<body[^>]*>)/,'$1<div id="brand-boot-screen" aria-hidden="true"></div>');return text.replace('</body>','<script src="/js/public-arrival.js" defer></script></body>');}
+ if(environment==='production')for(const file of manifest.filter(f=>f.path.endsWith('.html'))){const target=path.join(publicDir,file.path);const text=publicHead(await readFile(target,'utf8'));await writeFile(target,text);file.sha256=sha(text);}
+ for(const [dest,source] of Object.entries(appFiles)){let data=transform(await readFile(new URL('./public/'+source,import.meta.url),'utf8'),dest);if(dest==='account/profile-validation.js'){data=(await build({entryPoints:[fileURLToPath(new URL('./public/'+source,import.meta.url))],bundle:true,format:'esm',platform:'browser',write:false,minify:true,target:'es2020'})).outputFiles[0].text;}await mkdir(path.dirname(path.join(publicDir,dest)),{recursive:true});await writeFile(path.join(publicDir,dest),data);manifest.push({path:dest,sha256:sha(data),application:true});}
  const result=await build({entryPoints:[fileURLToPath(new URL('./entry.mjs',import.meta.url))],outfile:path.join(publicDir,'_worker.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',metafile:true,sourcemap:false,legalComments:'none',minify:true,
   define:{__NETBUD_DIAGNOSTIC_BUILD__:JSON.stringify(diagnosticBuildId)}});
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');

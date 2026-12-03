@@ -13,11 +13,11 @@
   if(!response.ok){if(response.status===401)throw Error('Sign in with your email code to continue.');if(['provider_outcome_uncertain','payment_verification_pending'].includes(data.error))throw Error('Payment verification is pending. Check recorded status; do not open a new checkout.');throw Error('Payment is not available for this order yet. Your order has been kept.');}
   return data;
  }
- async function start(order){if(pending.has(order))return;pending.add(order);try{
+ async function start(order,reference){if(pending.has(order))return;pending.add(order);try{
   const history=await request(order,false);if(!Array.isArray(history))throw Error('Payment status could not be verified.');const previous=history.at(-1);
   if(previous&&['creating','uncertain','pending'].includes(previous.state))throw Error('Payment verification is pending. Check recorded status before trying again.');
   if(previous&&['paid','expired','failed','refunded'].includes(previous.state)){keys.delete(order);try{sessionStorage.removeItem('netbud-payment-key:'+order);}catch{}}
-  const data=await request(order,true);if(!data.checkout_url)throw Error('Payment verification is pending. Check recorded status before trying again.');const url=destination(data);try{sessionStorage.setItem('netbud-active-payment-order',order);}catch{}window.location.assign(url);
+  const data=await request(order,true);if(!data.checkout_url)throw Error('Payment verification is pending. Check recorded status before trying again.');const url=destination(data);try{sessionStorage.setItem('netbud-active-payment-order',order);if(reference)sessionStorage.setItem('netbud-active-payment-reference',reference);}catch{}window.location.assign(url);
  }finally{pending.delete(order);}}
  window.NetBudCustomerPayments={start,check:order=>request(order,false)};
  const form=document.getElementById('payment-status');if(!form)return;
@@ -25,9 +25,11 @@
  const path=location.pathname.replace(/\/+$/,'');
  if(path==='/payment/success'){document.getElementById('payment-heading').textContent='Checking your payment';document.getElementById('return-copy').textContent='We’re checking the payment recorded for your order. You can also find your order in My Account.';}
  if(path==='/payment/cancel'){document.getElementById('payment-heading').textContent='Checkout closed';document.getElementById('return-copy').textContent='You can review your order and its recorded payment status before continuing.';}
- try{const order=sessionStorage.getItem('netbud-active-payment-order');if(uuid(order))document.getElementById('reference').value='NB-'+order.toUpperCase();}catch{}
+ try{const order=sessionStorage.getItem('netbud-active-payment-order');if(uuid(order))document.getElementById('reference').value=sessionStorage.getItem('netbud-active-payment-reference')||'NB-'+order.toUpperCase();}catch{}
  form.addEventListener('submit',async event=>{event.preventDefault();const buttons=[...form.querySelectorAll('button')];if(buttons.some(b=>b.disabled))return;buttons.forEach(b=>b.disabled=true);try{
-  const match=/^NB-([A-F0-9-]{36})$/.exec(document.getElementById('reference').value.trim().toUpperCase());if(!match||!uuid(match[1]))throw Error('Enter the complete NetBud order reference from your account.');const order=match[1].toLowerCase();
+  const reference=document.getElementById('reference').value.trim().replace(/^Order\s*#?\s*/i,'');let order;
+  if(/^\d{9}$/.test(reference)){const response=await fetch('/api/customer/resolve-reference',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({reference})});if(!response.ok)throw Error('Sign in to the account that owns this order.');order=(await response.json()).order_id;}
+  else{const match=/^NB-([A-F0-9-]{36})$/i.exec(reference);if(!match||!uuid(match[1]))throw Error('Enter your order number from My Account.');order=match[1].toLowerCase();}
   if(event.submitter?.value==='checkout'){await start(order);return;}
   const data=await request(order,false);if(!Array.isArray(data))throw Error('Payment status is temporarily unavailable.');const results=document.getElementById('results');results.replaceChildren();
   for(const item of data){if(item.livemode!==true||!Number.isSafeInteger(item.amount_cents)||item.amount_cents<1||!Number.isSafeInteger(item.refunded_cents)||item.refunded_cents<0||item.refunded_cents>item.amount_cents)throw Error('Payment status could not be verified.');const p=document.createElement('p');p.textContent=(labels[item.state]||'Verification pending')+' · '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(item.amount_cents/100)+(item.refunded_cents?' · refunded '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(item.refunded_cents/100):'');results.append(p);}

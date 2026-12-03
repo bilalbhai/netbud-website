@@ -28,7 +28,7 @@ export function createPreview({env,repo=supabaseRepository(env),fetcher=fetch}){
    const attempt=await rpc('create',{...data,key,hash:await digest(JSON.stringify(data))},hash);
    if(!attempt.should_create)return reply(attempt.checkout_url?200:202,{order_id:attempt.order_id,reference:attempt.reference,checkout_url:attempt.checkout_url||null,state:attempt.state});
    let created;
-   try{created=await provider.create({...attempt,homepage_preview:true},env.APP_ORIGIN);}
+   try{created=await provider.create({...attempt,homepage_preview:true,customer_email:data.email},env.APP_ORIGIN);}
    catch(error){await repo.rpc('netbud_stripe_live',{p_action:error.code==='stripe_request_rejected'?'failed':'uncertain',p_data:{attempt_id:attempt.id,error_code:error.diagnostic||'invalid_provider_response',...(error.providerStatus?{http_status:error.providerStatus}:{})}});throw error;}
    try{await repo.rpc('netbud_stripe_live',{p_action:'bind',p_data:{attempt_id:attempt.id,...created}});}
    catch{await repo.rpc('netbud_stripe_live',{p_action:'uncertain',p_data:{attempt_id:attempt.id,error_code:'binding_failed'}});fail(503,'payment_verification_pending');}

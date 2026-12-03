@@ -1,14 +1,15 @@
 import {initialiseDashboard,renderDashboard,clearDashboard,openSection} from './dashboard.js';
-import {validateCustomerProfile} from './profile-validation.js';
+import {mountPhoneInputs} from './phone-input.js';
+import {validateCustomerProfile,normalisePhone} from './profile-validation.js';
 (() => {
  const $=id=>document.getElementById(id),money=v=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(v/100);
  const errors={invalid_profile:'Please check your contact details.',registration_details_required:'Your registration details expired. Complete the form and request a new code.',customer_login_unavailable:'Customer sign-in is not available yet. You can keep browsing.',email_delivery_unavailable:'We could not request your code. Please try again later.',rate_limited:'Too many attempts. Please wait before trying again.',invalid_or_expired_code:'That code is incorrect, expired or already used. Use the newest code or request a new one.',invalid_code:'Enter the six-digit code from your email.',email_verification_required:'Please verify your email to continue.',access_denied:'This account cannot use customer sign-in.',origin_denied:'Your request could not be verified. Refresh and try again.',bot_verification_required:'Security verification could not be completed. Please try again.'};
  let busy=false,config=null,retryAt=0,page=0,scriptPromise,requestedEmail=null,requestedMode='login';
  const fields={signup:{first_name:'first-name',last_name:'last-name',phone:'signup-phone',email:'signup-email'},profile:{first_name:'profile-first',last_name:'profile-last',phone:'profile-phone',email:'profile-email'}},touched=new Set();
- const details=kind=>Object.fromEntries(Object.entries(fields[kind]).map(([key,id])=>[key,$(id).value]));
+ const details=kind=>Object.fromEntries(Object.entries(fields[kind]).map(([key,id])=>[key,key==='phone'?(normalisePhone($(id).value,$(id).dataset.country||'AU')||$(id).value):$(id).value]));
  function showErrors(kind,problems,all=false){for(const [key,id] of Object.entries(fields[kind])){const el=$(id+'-error');if(!el)continue;const message=(all||touched.has(id))?problems[key]||'':'';el.textContent=message;$(id).setAttribute('aria-invalid',String(Boolean(message)));}}
  const loginError=()=>validateCustomerProfile({email:$('email').value}).errors.email;
- function fillProfile(value){$('profile-reminder').hidden=Boolean(value?.complete);for(const [key,id] of Object.entries(fields.profile))$(id).value=value?.[key]||'';$('profile-prompt').textContent=value?.complete?'Keep your contact details up to date.':'Complete your contact details using this existing account. Your orders and sign-in stay the same.';controls();}
+ function fillProfile(value){$('profile-reminder').hidden=Boolean(value?.complete);for(const [key,id] of Object.entries(fields.profile)){$(id).value=value?.[key]||'';if(key==='phone')$(id).dispatchEvent(new Event('phone:refresh'));}$('profile-prompt').textContent=value?.complete?'Keep your contact details up to date.':'Complete your contact details using this existing account. Your orders and sign-in stay the same.';controls();}
  const say=s=>$('status').textContent=s;
  function controls(){$('send').disabled=busy||!config||Date.now()<retryAt||Boolean(loginError());$('signup-send').disabled=busy||!config||Date.now()<retryAt||!validateCustomerProfile(details('signup')).valid;$('profile-save').disabled=busy||!config||!validateCustomerProfile(details('profile')).valid;$('verify').disabled=busy;$('logout').disabled=busy;}
  async function api(path,data){let r;try{r=await fetch('/api/customer/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},...(data?{body:JSON.stringify(data)}:{})});}catch{throw Error('Connection unavailable. Your details have been kept. Please try again.');}const v=await r.json();if(!r.ok){if(v.fields)showErrors(path==='profile'?'profile':'signup',v.fields,true);throw Error(errors[v.error]||'This request could not be completed. Please try again later.');}if(path==='session'||path==='profile')fillProfile({email:v.email,...v.profile});return v;}
@@ -38,6 +39,6 @@ import {validateCustomerProfile} from './profile-validation.js';
   catch(e){$('signin').hidden=false;say(e.message);}
   controls();
  }
- initialiseDashboard();$('refresh-orders').onclick=()=>work(load);
+ mountPhoneInputs();initialiseDashboard();$('refresh-orders').onclick=()=>work(load);
  restoreAccount();
 })();

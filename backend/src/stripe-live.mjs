@@ -85,7 +85,7 @@ export function createLiveStripe({env,repo=supabaseRepository(env),customerAuth=
    const attempt=await rpc('reserve',{...data,key:uuid(request.headers.get('idempotency-key')),hash:await digest(JSON.stringify(data))},principal);
    if(!attempt.should_create)return customerAuth.decorate(reply(attempt.checkout_url?200:202,{livemode:true,state:attempt.state,checkout_url:attempt.checkout_url||null}),customer);
    let created;
-   try{created=await provider.create(attempt,env.APP_ORIGIN);}
+   try{created=await provider.create({...attempt,customer_email:customer.email},env.APP_ORIGIN);}
    catch(error){await rpc(error.code==='stripe_request_rejected'?'failed':'uncertain',{attempt_id:attempt.id,error_code:error.diagnostic||'invalid_provider_response',...(error.providerStatus?{http_status:error.providerStatus}:{})});throw error;}
    try{await rpc('bind',{attempt_id:attempt.id,...created});}
    catch{await rpc('uncertain',{attempt_id:attempt.id,error_code:'binding_failed'});return reply(503,{error:'payment_verification_pending'});}

@@ -17,6 +17,7 @@
     if (detail) {
       const product = catalogue.find(p => location.pathname.includes('/'+(window.NETBUD_PRODUCTS||[]).find(x=>Number(x.id)===Number(p.id))?.slug+'/'));
       const link = detail.querySelector('.product-detail-info .button-primary');
+      if(product&&[5,10].includes(Number(product.id))&&!detail.querySelector('.artwork-links')){const box=document.createElement('div');box.className='artwork-links';const title=document.createElement('h3');title.textContent='Send Us Your Artwork';const text=document.createElement('p');text.textContent='Send your artwork by email or WhatsApp after ordering. Include your order number so we can match your files.';box.append(title,text);for(const [label,href] of [['Send Artwork by Email','mailto:orders@netbud.com.au?subject=NetBud%20Artwork%20Submission'],['Send Artwork via WhatsApp','https://wa.me/61425714451?text=Hi%20NetBud%2C%20I%20would%20like%20to%20send%20my%20artwork.']]){const a=document.createElement('a');a.textContent=label;a.href=href;box.append(a);}detail.querySelector('.product-detail-info')?.append(box);}
       if (product && product.sale_mode !== 'quote' && link && !link.dataset.storeCart) {
         link.dataset.storeCart=String(product.id);link.href='/checkout/';link.textContent='Add to Cart';
         link.onclick=()=>window.NetBud.addToCart(product.id,1);

@@ -42,7 +42,7 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    if(!customerEnabled(env))return response(503,{error:'customer_login_unavailable'});
    const u=new URL(request.url);if(u.origin!==env.APP_ORIGIN)bad(404,'not_found');
    if(request.headers.get('sec-fetch-site')==='cross-site'||(request.headers.has('origin')&&request.headers.get('origin')!==env.APP_ORIGIN))bad(403,'origin_denied');
-   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote','profile'].includes(action))bad(404,'not_found');
+   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote','profile','resolve-reference'].includes(action))bad(404,'not_found');
    if(action==='profile'?!['GET','POST'].includes(request.method):request.method!==(['config','session','orders'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
    if(request.method==='POST'&&(request.headers.get('origin')!==env.APP_ORIGIN||!request.headers.get('content-type')?.startsWith('application/json')))bad(403,'origin_denied');
    const network=request.headers.get('CF-Connecting-IP');if(!network)bad(503,'authentication_unavailable');
@@ -80,6 +80,7 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
     const r=await response(200,{signedOut:true});r.headers.set('Set-Cookie',cookie('',0));return r;
    }
    const c=await identity(request);
+   if(action==='resolve-reference'){const input=await read();if(!input||Object.keys(input).length!==1||!/^[0-9]{9}$/.test(input.reference||''))bad(400,'invalid_input');return response(200,await repo.rpc('netbud_customer_reference',{p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,p_reference:input.reference}),c);}
    if(action==='accept-quote'){const data=await read();if(Object.keys(data).length!==1||!uuid(data.version_id))bad(400,'invalid_input');return response(200,await rpc('accept_quote',c,{p_order:data.version_id}),c);}
    if(action==='profile'){
     let value;if(request.method==='POST'){const input=await read();if(!input||Array.isArray(input)||Object.keys(input).some(k=>!['first_name','last_name','phone'].includes(k)))bad(400,'invalid_input');value=profile({...input,email:c.email});}

@@ -32,7 +32,7 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
         return reply(200,await repo.rpc('netbud_estimate',{p_items:checked.items,p_delivery:checked.delivery}));
       }
       if(path==='/api/test/orders'&&request.method==='POST') {
-        const input=validateOrder(await body(),allowEmail), id=uuid(request.headers.get('idempotency-key'));
+        const input=validateOrder(await body(),allowEmail,!testOnly), id=uuid(request.headers.get('idempotency-key'));
         const customer=!testOnly&&customerAuth?await customerAuth.identity(request):null;
         if(!testOnly&&(!customer||customer.email!==input.customer.email))fail(401,'email_verification_required');
         const args={p_body:input,p_key:id,p_hash:await digest(JSON.stringify(input))};
