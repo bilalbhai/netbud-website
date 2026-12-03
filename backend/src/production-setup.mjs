@@ -14,6 +14,10 @@ export function productionSetup(env,request){return env.PRODUCTION_AUTH_SETUP_AP
 export async function setupApi(request,env,{repo,fetcher}={}){
  const reply=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
  if(!productionSetup(env,request))return reply(404,{error:'not_found'});
+ if(new URL(request.url).pathname==='/api/owner-email/config'){
+  if(request.method!=='GET')return reply(405,{error:'method_not_allowed'});
+  return reply(200,{supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,emailLoginEnabled:emailLoginReady(env),turnstileSiteKey:env.CUSTOMER_AUTH_CAPTCHA_VERIFIED==='true'?env.TURNSTILE_SITE_KEY:null});
+ }
  if(new URL(request.url).pathname.startsWith('/api/owner-email/'))return ownerEmailApi(request,env,{repo,fetcher});
  if(request.method!=='GET')return reply(405,{error:'method_not_allowed'});
  if(new URL(request.url).pathname==='/api/config')return reply(200,{supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,emailLoginEnabled:emailLoginReady(env),turnstileSiteKey:env.CUSTOMER_AUTH_CAPTCHA_VERIFIED==='true'?env.TURNSTILE_SITE_KEY:null});

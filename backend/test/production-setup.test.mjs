@@ -10,9 +10,9 @@ test('setup requires exact production project, origin, credentials and explicit 
  for(const change of [{ENVIRONMENT:'staging'},{SUPABASE_PROJECT_REF:'pzorzppbxgqespexuers'},{SUPABASE_SERVICE_ROLE_KEY:''},{RATE_LIMIT_HMAC_SECRET:'short'},{PRODUCTION_AUTH_SETUP_APPROVED:'false'},{APP_ORIGIN:'https://evil.example'}])assert.equal(Boolean(productionSetup({...env,...change},request('/admin/setup/'))),false);
 });
 test('setup config exposes public Auth information only and rejects writes',async()=>{
- const response=await setupApi(request('/api/config'),env);assert.equal(response.status,200);
+ const response=await setupApi(request('/api/owner-email/config'),env);assert.equal(response.status,200);
  const raw=await response.text();assert.ok(!raw.includes(env.SUPABASE_SERVICE_ROLE_KEY));assert.ok(!raw.includes(env.RATE_LIMIT_HMAC_SECRET));
- assert.equal((await setupApi(request('/api/config','POST'),env)).status,405);
+ assert.equal((await setupApi(request('/api/owner-email/config','POST'),env)).status,405);
 });
 test('readiness uses bounded hashed rate checks and catalogue only; never writes orders or finances',async()=>{
  const calls=[],repo={rpc:async(name,args)=>{calls.push({name,args});return name==='netbud_rate'?true:[];}};

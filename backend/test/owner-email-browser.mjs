@@ -10,7 +10,7 @@ const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const width of [375,430,768,1024,1440]){
  const page=await browser.newPage({viewport:{width,height:900}});let sends=0,verifies=0,codeChecks=0;
  await page.route('**/api/**',async route=>{const path=new URL(route.request().url()).pathname;
-  if(path==='/api/config')return route.fulfill({json:{emailLoginEnabled:true}});
+  if(path==='/api/owner-email/config')return route.fulfill({json:{emailLoginEnabled:true}});
   if(path.endsWith('/session'))return route.fulfill({status:401,json:{error:'authentication_required'}});
   if(path.endsWith('/request')){sends++;return route.fulfill({json:{requested:true}});}
   if(path.endsWith('/verify')){verifies++;codeChecks++;return route.fulfill(codeChecks===1?{status:400,json:{error:'code_invalid_or_expired'}}:{json:{verified:true,assurance:'aal1',sensitiveActionsAvailable:false,expiresAt:Date.now()+900000}});}
@@ -28,5 +28,5 @@ try{for(const width of [375,430,768,1024,1440]){
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.getByText('Signed out securely.',{exact:true}).waitFor();
  console.log(JSON.stringify({width,emailRequest:true,duplicateSendBlocked:true,invalidCode:true,verifiedAal1Only:true,logout:true,overflow:false,realProviderCalls:0}));await page.close();
  }
- const page=await browser.newPage();await page.route('**/api/config',r=>r.fulfill({json:{emailLoginEnabled:false}}));await page.goto(`http://127.0.0.1:${server.address().port}/admin/setup/`);await page.getByText('Email sign-in is awaiting verified email delivery.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Send sign-in code'}).isEnabled(),false);console.log('Unconfigured production email stays disabled.');await page.close();
+ const page=await browser.newPage();await page.route('**/api/owner-email/config',r=>r.fulfill({json:{emailLoginEnabled:false}}));await page.goto(`http://127.0.0.1:${server.address().port}/admin/setup/`);await page.getByText('Email sign-in is awaiting verified email delivery.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Send sign-in code'}).isEnabled(),false);console.log('Unconfigured production email stays disabled.');await page.close();
 }finally{await browser.close();server.close();}
