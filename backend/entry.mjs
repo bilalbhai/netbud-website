@@ -4,8 +4,9 @@ import {runtime} from './src/environment.mjs';
 import {productionSetup,productionIdentity,setupApi} from './src/production-setup.mjs';
 import {customerEnabled,createCustomerAuth} from './src/customer-auth.mjs';
 import {createLiveStripe} from './src/stripe-live.mjs';
+import {createPreview} from './src/preview.mjs';
 const blocked=/^\/(backend|docs|scripts|test|tests|node_modules|private-backups|_worker|\.git|\.env|\.cache|tmp|output)(\/|\.|$)/i;
-const app=/^\/(checkout|track|admin|payment|account)(\/|$)/;
+const app=/^\/(checkout|track|admin|payment|account|homepage-preview)(\/|$)/;
 async function notifyAfter(request,response,env,ctx){
  const path=new URL(request.url).pathname;
  if(ctx?.waitUntil&&env.ENVIRONMENT==='production'&&env.SCHEDULER_APPROVED==='true'&&env.TRANSACTIONAL_EMAIL_ENABLED==='true'&&request.method==='POST'&&response.ok&&['/api/stripe/events','/api/ordering/orders'].includes(path)){
@@ -18,6 +19,7 @@ export default {
  async fetch(request,env,ctx){
   const u=new URL(request.url);if(blocked.test(u.pathname)||u.pathname.includes('\\'))return new Response(null,{status:404});
   try{
+   if(u.pathname.startsWith('/api/homepage-preview/'))return createPreview({env})(request,request.headers.get('CF-Connecting-IP'));
    if(u.pathname==='/api/stripe/events'&&env.ENVIRONMENT==='production'&&env.STRIPE_WEBHOOK_APPROVED==='true'&&productionIdentity(env,request))return notifyAfter(request,await createLiveStripe({env})(request,request.headers.get('CF-Connecting-IP')),env,ctx);
    if(u.pathname.startsWith('/api/customer/'))return productionIdentity(env,request)?createCustomerAuth({env}).handle(request):Response.json({error:'customer_login_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
    if(/^\/track(?:\/|$)/.test(u.pathname)&&customerEnabled(env)&&productionIdentity(env,request))return new Response(null,{status:308,headers:{Location:'/account/','Cache-Control':'no-store'}});

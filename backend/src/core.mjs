@@ -17,6 +17,7 @@ export function validateOrder(v,allowEmail=email=>/^[^\s@]+@[^\s@]+\.test$/.test
   if (!allowEmail(customer.email)) fail(400,'test_email_required');
   if (v.customer.business !== undefined) customer.business=text(v.customer.business,1,160);
   if (!Array.isArray(v.items) || v.items.length<1 || v.items.length>20) fail(400,'invalid_input');
+  if(v.items.some(i=>i?.product_id===21))fail(400,'use_homepage_preview_checkout');
   const seen=new Set();
   const items=v.items.map(i=>{keys(i,['product_id','quantity']); if (!Number.isSafeInteger(i.product_id)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>100||seen.has(i.product_id)) fail(400,'invalid_input'); seen.add(i.product_id); return {product_id:i.product_id,quantity:i.quantity};});
   if (!['none','pickup','shipping'].includes(v.delivery)) fail(400,'invalid_input');

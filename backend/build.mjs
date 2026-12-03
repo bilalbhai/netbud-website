@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 import {build} from 'esbuild';
+import {paidPreviewCopy} from './src/preview-copy.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const top=new Set(['about','cart','contact','css','custom-websites','free-preview','how-it-works','images','js','portfolio','previews','pricing','privacy','product','services','shop','terms','thank-you']);
 const ext=new Set(['.html','.css','.js','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.mp4','.webm']);
@@ -23,7 +24,9 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   if(!((!name.includes('/')&&name.endsWith('.html'))||name==='robots.txt'||name==='sitemap.xml'||(top.has(name.split('/')[0])&&ext.has(path.extname(name).toLowerCase()))))continue;
   if(name.split('/').some(p=>p.startsWith('.')||/^(node_modules|backend|docs|private-backups|tmp)$/i.test(p)))continue;
   const source=path.join(root,name);if(!marketingCommit&&!(await lstat(source)).isFile())throw Error('Non-file asset rejected');
-  const bytes=marketingCommit?execFileSync('git',['show',marketingCommit+':'+name],{cwd:root,maxBuffer:50000000}):await readFile(source);await mkdir(path.dirname(path.join(publicDir,name)),{recursive:true});await writeFile(path.join(publicDir,name),bytes);manifest.push({path:name,sha256:sha(bytes),unchanged:true});
+  let bytes=marketingCommit?execFileSync('git',['show',marketingCommit+':'+name],{cwd:root,maxBuffer:50000000}):await readFile(source);
+  if(environment==='production'&&(/\.(html|xml)$/.test(name)||/^js\/.*\.js$/.test(name)))bytes=Buffer.from(paidPreviewCopy(bytes.toString('utf8')));
+  await mkdir(path.dirname(path.join(publicDir,name)),{recursive:true});await writeFile(path.join(publicDir,name),bytes);manifest.push({path:name,sha256:sha(bytes),unchanged:true});
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
  if(environment==='production'){delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];appFiles['admin/setup/index.html']='production-setup.html';appFiles['admin/setup/setup.js']='production-setup.js';appFiles['admin/setup/login.css']='production-email.css';appFiles['account/index.html']='customer-account.html';appFiles['account/account.js']='customer-account.js';appFiles['account/account.css']='customer-account.css';appFiles['account/privacy/index.html']='customer-privacy.html';appFiles['checkout/customer.js']='customer-checkout.js';appFiles['payment/payment.js']='customer-payments.js';for(const dest of ['payment/index.html','payment/success/index.html','payment/cancel/index.html'])appFiles[dest]='customer-payment.html';}
@@ -38,7 +41,14 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    await writeFile(target,html);file.sha256=sha(html);
   }
  }
+ if(environment==='production'){
+  for(const dest of ['homepage-preview/index.html','free-preview/index.html','free-preview.html'])appFiles[dest]='homepage-preview.html';
+  appFiles['homepage-preview/preview.js']='homepage-preview.js';
+  appFiles['account/preview-dashboard.js']='preview-dashboard.js';
+  appFiles['admin/preview-dashboard.js']='preview-dashboard.js';
+ }
  const transform=(text,destination)=>{
+  if(environment==='production'&&['account/index.html','admin/index.html'].includes(destination))text=text.replace('</body>','<script src="/account/preview-dashboard.js?v=preview50-v1" defer></script></body>');
   if(destination.endsWith('.html')){
    text=text.replace('Synthetic local workspace only. No actual MFA login, real mail, payment gateway or live carrier connection. All figures come from the local test database.','Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.');
    if(destination==='admin/index.html'){
@@ -58,6 +68,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    text=text.replaceAll('Recorded locally: ','Recorded in staging: ').replaceAll('Synthetic local session','Staff session');
   }
   if(environment==='production'){
+   if(destination==='checkout/checkout.js')text=text.replace("catalogue=await api('catalogue');","catalogue=(await api('catalogue')).filter(p=>p.id!==21);");
    if(destination==='account/index.html'||destination==='checkout/index.html')text=text.replace('<script src=', '<script src="/payment/payment.js" defer></script><script src=');
    if(destination==='checkout/index.html')text=text.replace('<script src=', '<script src="/checkout/customer.js" defer></script><script src=');
    if(destination==='checkout/index.html'){
@@ -87,7 +98,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  const result=await build({entryPoints:[fileURLToPath(new URL('./entry.mjs',import.meta.url))],outfile:path.join(publicDir,'_worker.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',metafile:true,sourcemap:false,legalComments:'none',minify:true,
   define:{__NETBUD_DIAGNOSTIC_BUILD__:JSON.stringify(diagnosticBuildId)}});
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');
- await writeFile(path.join(publicDir,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/admin/*','/track/*','/checkout/*','/payment/*','/account/*','/_worker.js','/backend/*','/docs/*'],exclude:[]}));
+ await writeFile(path.join(publicDir,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/admin/*','/track/*','/checkout/*','/payment/*','/account/*','/homepage-preview/*','/_worker.js','/backend/*','/docs/*'],exclude:[]}));
  for(const name of ['_worker.js','_routes.json'])manifest.push({path:name,sha256:sha(await readFile(path.join(publicDir,name))),application:true});
  await writeFile(path.join(target,'manifest.json'),JSON.stringify({environment,source:'bilalbhai/netbud-website',marketingCommit,diagnosticBuildId,files:manifest,serverModules:Object.keys(result.metafile.inputs)},null,2));
  return {target,publicDir,assets:manifest.length,manifest,diagnosticBuildId};

@@ -61,6 +61,7 @@ class StripeMerchant {
    'line_items[0][price_data][currency]':'aud','line_items[0][price_data][unit_amount]':String(attempt.amount_cents),'line_items[0][price_data][product_data][name]':'NetBud accepted order payment','line_items[0][quantity]':'1',
    'metadata[netbud_payment_attempt]':attempt.id,'metadata[netbud_order]':attempt.order_id,'payment_intent_data[metadata][netbud_payment_attempt]':attempt.id,'payment_intent_data[metadata][netbud_order]':attempt.order_id,
    'automatic_tax[enabled]':String(this.taxMode==='verified_stripe_tax'),'line_items[0][price_data][tax_behavior]':'inclusive','adaptive_pricing[enabled]':'false'});
+  if(attempt.homepage_preview===true){form.set('success_url',origin+'/homepage-preview/?payment=return');form.set('cancel_url',origin+'/homepage-preview/?payment=cancel');form.set('line_items[0][price_data][product_data][name]','NetBud Personalised Homepage Preview');}
   const session=await this.request('checkout/sessions',form,'netbud-stripe-'+(this.testOnly?'test-':'live-')+attempt.id);
   this.validateSession(session,attempt);return{checkout_session:session.id,checkout_url:stripeUrl(session.url,session.id,this.testOnly),amount_total:session.amount_total,currency:session.currency,livemode:!this.testOnly,metadata:session.metadata};
  }

@@ -2,7 +2,10 @@ import {fail,keys,text,uuid,digest} from './core.mjs';
 const fields={accept:['order_id'],reject:['order_id'],assign:['order_id','staff_id'],staff_permission:['staff_id','role','active'],invite:['email','role'],note:['order_id','note'],quote_draft:['order_id','item_id','amount_cents','deposit_cents','scope','milestones','validity_days'],quote_prepare:['order_id','version_id'],quote_accept:['order_id','version_id','evidence'],manual_payment:['order_id','item_id','amount_cents','kind','evidence','verified'],refund_approve:['order_id','amount_cents','reason'],production:['order_id','item_id','status'],complete:['order_id'],shipment:['order_id','shipment_id','status','tracking','dispatch_date','notes','items','pickup_confirmed'],enquiry_intake:['source','type','fields'],enquiry_assign:['enquiry_id','staff_id'],enquiry_status:['enquiry_id','status'],draft_email:['order_id','message'],request_artwork:['order_id','message'],request_payment:['order_id','message'],order_update:['order_id','message'],tracking_details:['order_id','message']};
 Object.assign(fields,{retention_hold:['order_id','hold','reason'],retention_record:['order_id','evidence','verified'],refund_record:['order_id','approval_id','evidence','verified'],proof_prepare:['order_id','item_id','manifest','reference','reviewed'],proof_approve:['order_id','item_id','proof_id','reply_hash','from_email','evidence','received_at','verified']});
 fields.dispute_review=['order_id','dispute','event_reference','evidence','verified'];
+fields.preview_update=['order_id','stage','preview_url','message'];
+fields.preview_website=['order_id'];
 export function validateAdmin(action,value){
+ if(action==='preview_update'&&(!['payment_received','awaiting_business_information','design_in_progress','homepage_preview_ready','awaiting_customer_feedback','preview_approved','full_website_project_commenced','completed'].includes(value.stage)||value.preview_url&&!/^https:\/\/[^\s]+$/.test(value.preview_url)))fail(400,'invalid_input');
  if(!fields[action])fail(400,'invalid_input');keys(value,fields[action]);
  for(const [key,v] of Object.entries(value)){
  if(key.endsWith('_id'))uuid(v);

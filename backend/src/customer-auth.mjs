@@ -36,7 +36,7 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    if(!customerEnabled(env))return response(503,{error:'customer_login_unavailable'});
    const u=new URL(request.url);if(u.origin!==env.APP_ORIGIN)bad(404,'not_found');
    if(request.headers.get('sec-fetch-site')==='cross-site'||(request.headers.has('origin')&&request.headers.get('origin')!==env.APP_ORIGIN))bad(403,'origin_denied');
-   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout'].includes(action))bad(404,'not_found');
+   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote'].includes(action))bad(404,'not_found');
    if(request.method!==(['config','session','orders'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
    if(request.method==='POST'&&(request.headers.get('origin')!==env.APP_ORIGIN||!request.headers.get('content-type')?.startsWith('application/json')))bad(403,'origin_denied');
    const network=request.headers.get('CF-Connecting-IP');if(!network)bad(503,'authentication_unavailable');
@@ -68,6 +68,7 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
     const r=await response(200,{signedOut:true});r.headers.set('Set-Cookie',cookie('',0));return r;
    }
    const c=await identity(request);
+   if(action==='accept-quote'){const data=await read();if(Object.keys(data).length!==1||!uuid(data.version_id))bad(400,'invalid_input');return response(200,await rpc('accept_quote',c,{p_order:data.version_id}),c);}
    if(action==='session')return response(200,{authenticated:true,email:c.email,expiresAt:c.until},c);
    const order=u.searchParams.get('order'),page=Number(u.searchParams.get('page')||0);if((order&&!uuid(order))||!Number.isSafeInteger(page)||page<0||page>10000||[...u.searchParams.keys()].some(k=>!['page','order'].includes(k)))bad(400,'invalid_input');
    const result=await rpc('orders',c,{p_order:order||null,p_page:page});if(order&&!result.orders.length)bad(404,'not_found');return response(200,result,c);
