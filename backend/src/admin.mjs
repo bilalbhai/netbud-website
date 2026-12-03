@@ -25,7 +25,7 @@ export function validateAdmin(action,value){
  if(action==='dispute_review'&&(!/^du_[A-Za-z0-9]+$/.test(value.dispute||'')||!/^evt_[A-Za-z0-9]+$/.test(value.event_reference||'')))fail(400,'invalid_input');
  return value;
 }
-export function csv(rows){const cell=v=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const columns=rows.length?Object.keys(rows[0]):['id','created_at_sydney','customer_name','email','phone','effective_total','received','outstanding','status'];return [columns.map(cell).join(','),...rows.map(row=>columns.map(k=>cell(row[k])).join(','))].join('\r\n');}
+export function csv(rows,emptyColumns){const cell=v=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const columns=rows.length?Object.keys(rows[0]):emptyColumns||['id','created_at_sydney','customer_name','email','phone','effective_total','received','outstanding','status'];return [columns.map(cell).join(','),...rows.map(row=>columns.map(k=>cell(row[k])).join(','))].join('\r\n');}
 export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false}){
  return async({request,body,reply})=>{
  const u=new URL(request.url),path=u.pathname;
@@ -35,6 +35,46 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
  if(request.headers.get('origin')!==origin)fail(403,'origin_denied');
  if(localSession)await localSession.csrf(request);
  if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
+ }
+ if(path==='/api/admin/business-export'&&request.method==='GET'){
+  if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
+  const query=Object.fromEntries(u.searchParams);keys(query,['kind','from','to','page']);
+  const columns={
+   customers:['name','email','phone','registered_at','last_order_at','order_count'],
+   orders:['order_number','created_at','status','delivery','shipping_cents','currency','total_cents','received_cents','outstanding_cents'],
+   products:['id','slug','name','price_cents','physical','sale_mode','active'],
+   quotations:['order_number','version','created_at','expires_at','stage','accepted_at','total_cents','deposit_cents'],
+   fulfilment:['order_number','delivery','carrier','status','tracking','dispatched_at','updated_at'],
+   payments:['order_number','recorded_at','kind','amount_cents','currency']
+  };
+  const day=value=>!value||/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+  if(!Object.hasOwn(columns,query.kind)||!day(query.from)||!day(query.to)||
+    (query.from&&query.to&&query.from>query.to)||(query.page&&!/^(?:[1-9][0-9]{0,2}|1000)$/.test(query.page)))fail(400,'invalid_input');
+  const rows=await repo.rpc('netbud_owner_export',{p_actor:identity.id,p_kind:query.kind,p_from:query.from||null,p_to:query.to||null,p_page:Number(query.page||1)});
+  return new Response(csv(rows,columns[query.kind]),{headers:{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','Content-Disposition':'attachment; filename="netbud-'+query.kind+'.csv"','X-Content-Type-Options':'nosniff'}});
+ }
+ if(path==='/api/admin/communications'){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['page','status','order_id']);
+   if(query.page&&!/^(?:[1-9][0-9]{0,2}|1000)$/.test(query.page))fail(400,'invalid_input');
+   if(query.order_id)uuid(query.order_id);
+   if(query.status&&!['queued','sending','accepted','delivered','failed','uncertain','bounced','expired','sent'].includes(query.status))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'list',p_data:query}));
+  }
+  if(request.method==='POST'){
+   const value=await body();keys(value,['action','data']);
+   if(value.action==='retry'){
+    keys(value.data,['id']);uuid(value.data.id);
+    return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'retry',p_data:value.data}));
+   }
+   if(value.action!=='send')fail(400,'invalid_input');
+   keys(value.data,['order_id','subject','body','expected_recipient']);
+   uuid(value.data.order_id);text(value.data.subject,1,140);text(value.data.expected_recipient,3,254);
+   const message=value.data.body;
+   if(typeof message!=='string'||!message.trim()||message.length>5000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(message))fail(400,'invalid_input');
+   const key=uuid(request.headers.get('idempotency-key'));
+   return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'send',p_data:value.data,p_key:key,p_hash:await digest(JSON.stringify(value.data))}));
+  }
  }
  if(request.method==='GET'){
  const resource=path.split('/')[3];

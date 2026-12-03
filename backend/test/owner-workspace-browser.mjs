@@ -21,12 +21,28 @@ const output=path.resolve('docs/ordering/screenshots/owner-dashboard');await fs.
 try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:970}});
-  let role='owner';const errors=[];
+  let role='owner', sends=0;const errors=[];
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
     if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:()=>{},logout:async()=>{}};'});
     if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/admin/communications'&&route.request().method()==='POST'){
+      const request=route.request().postDataJSON();
+      assert.equal(role,'owner');
+      assert.equal(request.action,'send');
+      assert.equal(request.data.order_id,order.id);
+      assert.equal(request.data.expected_recipient,'customer@example.test');
+      assert.equal(request.data.body,'Synthetic order note.');
+      assert.ok(route.request().headers()['idempotency-key']);
+      sends++;
+      return route.fulfill({status:202,json:{id:order.id}});
+    }
     assert.equal(route.request().method(),'GET');
+    if(url.pathname==='/api/admin/business-export'){
+      assert.equal(role,'owner');assert.equal(url.searchParams.get('kind'),'orders');
+      assert.equal(url.searchParams.get('from'),'2026-12-01');
+      return route.fulfill({contentType:'text/csv',body:'order_number\n620221401'});
+    }
     const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
     const resource=url.pathname.split('/').at(-1);
     if(role!=='owner'&&['staff','operations','customers','reports'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
@@ -42,12 +58,28 @@ try{
   await page.getByRole('button',{name:'Open '+order.reference,exact:true}).click();await page.locator('#detail h2').getByText('Order #620221401',{exact:true}).waitFor();
   await page.locator('.order-shortcuts').getByRole('button',{name:'Accept order',exact:true}).click();assert.equal(await page.locator('#action').inputValue(),'accept');await checkOverflow();
   await page.getByText('Send an email to this customer',{exact:true}).click();await page.getByText('To customer@example.test',{exact:true}).waitFor();
+  const composer=page.locator('#detail details').filter({hasText:'Send an email to this customer'});
+  await composer.getByLabel('Message').fill('Synthetic order note.');
   await page.locator('#detail').screenshot({path:path.join(output,label+'-order-detail-'+width+'.png')});
+  page.once('dialog',dialog=>dialog.dismiss());
+  await composer.getByRole('button',{name:'Send email',exact:true}).click();
+  assert.equal(sends,0);
+  page.once('dialog',dialog=>dialog.accept());
+  await composer.getByRole('button',{name:'Send email',exact:true}).click();
+  await composer.getByText('Email queued.',{exact:false}).waitFor();
+  assert.equal(sends,1);
   await page.reload();await page.getByRole('heading',{name:'Orders',exact:true}).waitFor();await page.locator('#table tbody button').waitFor();
   await page.screenshot({path:path.join(output,label+'-orders-'+width+'.png')});
   if(width<821){await page.locator('#owner-menu').click();assert.equal(await page.locator('#owner-sidebar').isVisible(),true);}
   await page.locator('#notifications-tab').click();await page.locator('#table article').getByText('Delivered',{exact:true}).waitFor();
   await page.screenshot({path:path.join(output,'email-history-'+width+'.png')});
+  if(width<821)await page.locator('#owner-menu').click();
+  await page.locator('#reports-tab').click();
+  await page.locator('#business-export-from').fill('2026-12-01');
+  const downloaded=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download CSV',exact:true}).click();
+  assert.equal((await downloaded).suggestedFilename(),'netbud-orders-page-1.csv');
+  await page.screenshot({path:path.join(output,'business-exports-'+width+'.png')});
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');

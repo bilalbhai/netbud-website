@@ -48,3 +48,16 @@ test('owner mail mutations pass the existing origin and recent MFA gates',async(
   await assert.rejects(admin({request:new Request(origin+'/api/admin/communications',{method:'POST',headers:{Origin:requestOrigin}}),body:async()=>data,reply:Response.json}),{code:expected});
  }
 });
+test('communications uses the authenticated actor and validates HTTP payloads',async()=>{
+ const origin='https://www.netbud.com.au';const key=crypto.randomUUID(),orderId=crypto.randomUUID();const calls=[];
+ const admin=createAdmin({origin,authenticate:async()=>({id:actors.owner,aal:'aal2',mfaAt:Date.now()/1000}),
+  repo:{async rpc(name,data){calls.push({name,data});return {rows:[]};}}});
+ const run=(path,data)=>admin({request:new Request(origin+path,{method:data?'POST':'GET',headers:{Origin:origin,'Idempotency-Key':key}}),body:async()=>data,reply:(status,value)=>Response.json(value,{status})});
+ const path='/api/admin/communications';
+ assert.equal((await run(path+'?status=failed')).status,200);
+ const data={order_id:orderId,subject:'NetBud update',body:'Here is your update.\nThanks.',expected_recipient:'customer@example.test'};
+ assert.equal((await run(path,{action:'send',data})).status,202);
+ assert.equal(calls[1].name,'netbud_owner_mail');assert.equal(calls[1].data.p_actor,actors.owner);
+ assert.equal(calls[1].data.p_key,key);assert.match(calls[1].data.p_hash,/^[0-9a-f]{64}$/);
+ await assert.rejects(run(path,{action:'send',data:{...data,recipient:'override@example.test'}}),{code:'invalid_input'});
+});

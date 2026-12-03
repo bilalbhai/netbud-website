@@ -10,7 +10,7 @@ labels.preview_update='Update homepage preview and share link';config.preview_up
 labels.preview_website='Create full website quotation order';config.preview_website=[];
 function say(s){$('feedback').textContent=s;$('feedback').focus();}
 function out(){document.body.classList.remove('workspace-active');$('staff-identity').textContent='';$('attention').replaceChildren();$('recent-orders').replaceChildren();session=null;detail=null;staff=[];enquiry=null;retry=null;view='orders';page=1;$('action-fields').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;$('table').replaceChildren();$('detail').replaceChildren();$('overview').replaceChildren();$('draft-body').value='';$('draft').hidden=true;}
-async function api(path,body,key){const r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(window.NetBudStaff?.token()?{Authorization:'Bearer '+window.NetBudStaff.token()}:{}),...(session?.csrf?{'X-CSRF-Token':session.csrf}:{}),...(key?{'Idempotency-Key':key}:{})},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok){const data=await r.json();if(r.status===401)out();const messages={access_denied:'You do not have permission for this record or action.',invalid_transition:'This action requires a different order stage, payment, quote or validated artwork.',artwork_validation_unavailable:'Physical production is blocked until secure artwork validation and approval are enabled.',fresh_mfa_required:'Recent MFA is required. In this local preview, use a fresh private test session.',invalid_input:'Please check the fields, amounts and selected records.',csrf_denied:'Refresh your session before trying again.',rate_limited:'Please wait before making more requests.'};throw Error(messages[data.error]||'Could not confirm the change. Keep the same fields and retry safely.');}return path.startsWith('export')?r.blob():r.json();}
+async function api(path,body,key){const r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(window.NetBudStaff?.token()?{Authorization:'Bearer '+window.NetBudStaff.token()}:{}),...(session?.csrf?{'X-CSRF-Token':session.csrf}:{}),...(key?{'Idempotency-Key':key}:{})},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok){const data=await r.json();if(r.status===401)out();const messages={access_denied:'You do not have permission for this record or action.',invalid_transition:'This action requires a different order stage, payment, quote or validated artwork.',artwork_validation_unavailable:'Physical production is blocked until secure artwork validation and approval are enabled.',fresh_mfa_required:'Recent MFA is required. In this local preview, use a fresh private test session.',invalid_input:'Please check the fields, amounts and selected records.',csrf_denied:'Refresh your session before trying again.',rate_limited:'Please wait before making more requests.'};throw Error(messages[data.error]||'Could not confirm the change. Keep the same fields and retry safely.');}return /^(export|business-export)(?:\?|$)/.test(path)?r.blob():r.json();}
 function el(tag,text,parent){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;}
 function table(rows){$('table').replaceChildren();if(!rows.length){el('p','No matching records.',$('table'));return;}const t=el('table',undefined,$('table'));if(view==='orders'&&session?.role==='owner')t.className='owner-orders';const head=el('thead',undefined,t),hr=el('tr',undefined,head),columns=(view==='orders'?['reference','date','name','email','phone','products','total','received','outstanding','status','payment','assigned','tracking'].filter(k=>k in rows[0]):Object.keys(rows[0]));for(const key of columns){const h=el('th',key.replaceAll('_',' '),hr);h.scope='col';}const body=el('tbody',undefined,t);for(const row of rows){const tr=el('tr',undefined,body);for(const key of columns){const td=el('td',undefined,tr),value=row[key];td.dataset.label=key.replaceAll('_',' ');if(key==='reference'||(key==='id'&&['enquiries','staff'].includes(view))){const b=el('button',key==='reference'&&/^\d{9}$/.test(String(value))?'Order #'+value:String(value),td);b.type='button';b.className='record-link';b.title=String(value);b.setAttribute('aria-label','Open '+String(value));b.onclick=()=>act(async()=>{if(view==='orders')await openOrder(row.id);else if(view==='enquiries'){enquiry=row.id;say('Enquiry selected. Choose an enquiry action below.');}else say('Choose this staff member in the action form.');});}else if(['total','received','outstanding'].includes(key))td.textContent=money(value);else if(['date','created_at'].includes(key))td.textContent=date(value);else if(['status','payment'].includes(key)&&value){const badge=el('span',String(value).replaceAll('_',' '),td);badge.className='record-state';badge.dataset.state=value;}else td.textContent=value&&typeof value==='object'?JSON.stringify(value):String(value??'');}}}
 async function overview(){const data=await api('overview');$('overview').replaceChildren();for(const key of ['new_orders','awaiting_acceptance','awaiting_payment','awaiting_artwork','in_production','ready_dispatch','completed','new_enquiries','received_cents','outstanding_cents','assigned_orders','assigned_enquiries'].filter(k=>k in data)){const value=data[key];const card=el('div',undefined,$('overview'));card.className='metric';el('span',({received_cents:'Money received',outstanding_cents:'Outstanding payments',ready_dispatch:'Ready to dispatch'})[key]||key.replaceAll('_',' '),card);el('strong',key.endsWith('_cents')?money(value):String(value),card);}}
@@ -38,6 +38,7 @@ function showView(){
  $('owner-filters').hidden=!['orders','customers','enquiries'].includes(view);
  $('owner-pagination').hidden=!['orders','customers','enquiries'].includes(view);
  $('owner-actions').hidden=!['orders','enquiries','staff'].includes(view);
+ $('business-exports').hidden=view!=='reports'||session.role!=='owner';
  $('detail').hidden=view!=='orders'||!detail;
  $('view-title').textContent=viewTitles[view];
 }
@@ -160,6 +161,26 @@ const payload={action,data},serialized=JSON.stringify(payload);if(retry?.payload
 say('Recorded locally: '+String(result.state||result.status||'test action complete').replaceAll('_',' ')+'. No email sent or payment gateway used.');if(result.draft){$('draft').hidden=false;$('draft-body').value=`To: ${result.draft.to}\nSubject: ${result.draft.subject}\n\n${result.draft.body}`;$('draft-link').href='mailto:'+encodeURIComponent(result.draft.to)+'?subject='+encodeURIComponent(result.draft.subject)+'&body='+encodeURIComponent(result.draft.body);}
 if(view==='overview'){await overview();await attention();}else await refresh();if(detail&&view==='orders')await openOrder(detail.id);
 });};
+$('business-export-kind').onchange=()=>{
+ const dated=$('business-export-kind').value!=='products';
+ $('business-export-from').disabled=!dated;
+ $('business-export-to').disabled=!dated;
+};
+$('business-export-form').onsubmit=event=>{
+ event.preventDefault();
+ act(async()=>{
+  const kind=$('business-export-kind').value;
+  const params=new URLSearchParams({kind,page:$('business-export-page').value});
+  if(kind!=='products')for(const field of ['from','to']){
+   const value=$('business-export-'+field).value;if(value)params.set(field,value);
+  }
+  const file=await api('business-export?'+params);
+  const url=URL.createObjectURL(file),link=document.createElement('a');
+  link.href=url;link.download='netbud-'+kind+'-page-'+params.get('page')+'.csv';
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  say('CSV downloaded.');
+ });
+};
 $('export').onclick=()=>act(async()=>{const blob=await api('export?page='+page+'&size=20');const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='netbud-financial-page-'+page+'.csv';a.click();URL.revokeObjectURL(a.href);});
 enter().catch(()=>out());window.addEventListener('pageshow',e=>{if(e.persisted){out();enter().catch(()=>out());}});
 
