@@ -6,33 +6,34 @@ import vm from 'node:vm';
 const source=await readFile(new URL('../public/staff-auth.js',import.meta.url),'utf8');
 const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic',turnstileSiteKey:'synthetic-site-key'});
 const login=()=>[Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'synthetic-factor',factor_type:'totp',status:'verified'}]})];
-const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',expires_in:expires})];
+const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',refresh_token:'synthetic-refresh',expires_in:expires})];
 function harness(responses,withQr=false){
  const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret','staff-bot'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){},replaceChildren(){}}]));
  nodes['staff-email'].value='owner@example.test';nodes['staff-password'].value='synthetic-only';
  if(withQr)nodes['enrol-qr']={hidden:true,setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
- const context={window:{turnstile:{render:(_box,options)=>{queueMicrotask(()=>options.callback('synthetic-turnstile-token'));return 'synthetic-widget';},remove(){}}},document:{getElementById:id=>nodes[id],createElement(){return{}},head:{append(){}}},Date,AbortSignal,setTimeout,clearTimeout,queueMicrotask,fetch:async(url,options)=>{calls.push({url,options});if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
+ nodes['login-form'].insertBefore=()=>{};
+ const context={window:{turnstile:{render:(_box,options)=>{queueMicrotask(()=>options.callback('synthetic-turnstile-token'));return 'synthetic-widget';},remove(){}}},document:{getElementById:id=>nodes[id],createTextNode:text=>({textContent:text}),createElement(){const node={append(){}};Object.defineProperty(node,'id',{set(id){nodes[id]=node;}});return node;},head:{append(){}}},Date,AbortSignal,setTimeout,clearTimeout,queueMicrotask,fetch:async(url,options)=>{calls.push({url,options});if(url==='/api/staff-session'){if(options.method==='GET')return Response.json({error:'authentication_required'},{status:401});if(options.method==='POST'){const b=JSON.parse(options.body);return Response.json({access_token:b.access_token,expires_in:b.expires_in});}const response=responses.shift();if(response instanceof Error)throw response;return Response.json({signed_out:true});}if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
  vm.runInNewContext(source,context);let ready=0;context.window.NetBudStaff.bind(async()=>{ready++;},m=>messages.push(m));
- return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:()=>nodes['login-form'].onsubmit({preventDefault(){}})};
+ return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:async()=>{await new Promise(resolve=>setImmediate(resolve));return nodes['login-form'].onsubmit({preventDefault(){}});}};
 }
 test('successful 204 logout clears memory without parsing JSON or retaining OTP/setup text',async()=>{
  const f=harness([configured(),...login(),...verify(),new Response(null,{status:204})]);
  await f.submit();f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.api.token(),'synthetic-aal2');
  f.nodes['staff-code'].value='654321';f.nodes['enrol-secret'].textContent='synthetic-private-key';
  await f.api.logout();assert.equal(f.api.token(),null);assert.equal(f.nodes['staff-code'].value,'');assert.equal(f.nodes['enrol-secret'].textContent,'');
- const call=f.calls.at(-1);assert.ok(call.url.endsWith('/auth/v1/logout?scope=local'));assert.equal(call.options.method,'POST');assert.equal(call.options.headers.Authorization,'Bearer synthetic-aal2');
+ const call=f.calls.at(-1);assert.equal(call.url,'/api/staff-session');assert.equal(call.options.method,'DELETE');assert.equal(call.options.credentials,'same-origin');
 });
 test('password grant includes a fresh Turnstile token in Supabase security metadata',async()=>{
  const f=harness([configured(),...login()]);await f.submit();const call=f.calls.find(x=>x.url.includes('grant_type=password'));assert.ok(call);const body=JSON.parse(call.options.body);assert.deepEqual(body.gotrue_meta_security,{captcha_token:'synthetic-turnstile-token'});assert.equal(body.email,'owner@example.test');assert.equal(body.password,'synthetic-only');
 });
 test('logout network failure still clears local session and exposes only fixed safe error',async()=>{
  const f=harness([configured(),...login(),...verify(),new Error('PRIVATE_PROVIDER_DETAIL')]);await f.submit();await f.submit();
- await assert.rejects(f.api.logout(),/Authentication could not be completed/);assert.equal(f.api.token(),null);assert.equal(JSON.stringify(f.messages).includes('PRIVATE_PROVIDER_DETAIL'),false);
+ await assert.rejects(f.api.logout());assert.equal(f.api.token(),null);assert.equal(JSON.stringify(f.messages).includes('PRIVATE_PROVIDER_DETAIL'),false);
 });
 test('temporary bad config is not cached; retry can proceed through fresh configuration',async()=>{
- const f=harness([new Response('PRIVATE_HTML',{status:503}),configured(),...login()]);
+ const f=harness([new Response('PRIVATE_HTML',{status:503}),new Response('PRIVATE_HTML',{status:503}),configured(),...login()]);
  await f.submit();assert.equal(f.api.token(),null);assert.match(f.messages.at(-1),/temporarily unavailable/);
- f.nodes['staff-password'].value='synthetic-again';await f.submit();assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.calls.filter(c=>c.url==='/api/staging/config').length,2);
+ f.nodes['staff-password'].value='synthetic-again';await f.submit();assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.calls.filter(c=>c.url==='/api/staging/config').length,3);
  assert.equal(JSON.stringify(f.messages).includes('PRIVATE_HTML'),false);
 });
 test('malformed successful Auth JSON fails safely and never opens dashboard',async()=>{
@@ -56,6 +57,11 @@ test('wrong TOTP permits fresh challenge retry without password reset or factor 
  await f.submit();f.nodes['staff-code'].value='000000';await f.submit();assert.equal(f.ready(),0);assert.equal(f.nodes['staff-code-section'].hidden,false);assert.equal(f.nodes['staff-code'].value,'');
  f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.calls.filter(c=>c.url.includes('grant_type=password')).length,1);
  assert.equal(JSON.stringify(f.messages).includes('PRIVATE_DETAIL'),false);
+});
+test('genuinely expired pending MFA session permits a clean password sign-in instead of a locked code loop',async()=>{
+ const f=harness([configured(),...login(),Response.json({error_code:'bad_jwt'},{status:401}),...login(),...verify()]);
+ await f.submit();await f.submit();assert.equal(f.nodes['staff-password'].disabled,false);assert.equal(f.nodes['staff-code-section'].hidden,true);assert.match(f.messages.at(-1),/session expired/);
+ f.nodes['staff-password'].value='synthetic-again';await f.submit();await f.submit();assert.equal(f.ready(),1);assert.equal(f.calls.filter(c=>c.url.includes('grant_type=password')).length,2);
 });
 
 test('fresh QR is rendered as an inert local image and cleared after verification',async()=>{

@@ -7,6 +7,7 @@ test('preview migration, guest reservation, idempotency, private capability and 
  try{
   await db.exec('alter table auth.users add email text,add email_confirmed_at timestamptz,add deleted_at timestamptz,add banned_until timestamptz');
   for(const file of ['021_production_boundary.sql','022_customer_passwordless.sql','023_stripe_live.sql','homepage_preview.sql'])await db.exec(await readFile(new URL('../review/'+file,import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261203093837_owner_communication_notifications.sql',import.meta.url),'utf8'));
   await db.exec("update netbud.production_readiness set email_verified=true,bot_verified=true,recovery_verified=true,business_verified=true,intake_enabled=true;update netbud.stripe_live_policy set enabled=true;update netbud.products set tax_class='taxable'");
   const args={p_action:'create',p_data:{name:'Synthetic',email:'preview@example.invalid',phone:'',communication:'email',requirements:{},key:crypto.randomUUID(),hash:'request'},p_hash:'a'.repeat(64)};
   const a=await repo.rpc('netbud_preview',args);assert.equal(a.amount_cents,5000);assert.equal(a.should_create,true);assert.match(a.reference,/^NB-/);
@@ -36,6 +37,10 @@ test('preview migration, guest reservation, idempotency, private capability and 
   await repo.rpc('netbud_customer_auth',{p_action:'accept_quote',...principal,p_order:q.version_id});
   await repo.rpc('netbud_customer_auth',{p_action:'accept_quote',...principal,p_order:q.version_id});
   assert.equal((await db.query('select count(*)::int n from netbud.quote_acceptances where quote_version_id=$1',[q.version_id])).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::int n from netbud.outbox where message_type='owner_quote_accepted' and order_id=$1",[website.id])).rows[0].n,1);
+  await db.query('update netbud.homepage_previews set requirements=$1 where order_id=$2',[JSON.stringify({business_name:'Synthetic business'}),a.order_id]);
+  await db.query('update netbud.homepage_previews set requirements=$1 where order_id=$2',[JSON.stringify({business_name:'Synthetic business'}),a.order_id]);
+  assert.equal((await db.query("select count(*)::int n from netbud.outbox where message_type='owner_requirements_received' and order_id=$1",[a.order_id])).rows[0].n,1);
   await repo.rpc('netbud_stripe_live',{p_action:'reconcile',p_data:{...canonical,state:'refunded',refunded_cents:5000,refunds:[{id:'re_syntheticpreview',payment_intent:canonical.payment_intent,currency:'aud',amount:5000,status:'succeeded'}],event_id:'evt_refundpreview'}});
   const postRefund=await createWebsite(),q3=await draft(postRefund);assert.equal((await db.query('select total_cents from netbud.quote_versions where id=$1',[q3.version_id])).rows[0].total_cents,60000);
   for(const table of ['homepage_previews','homepage_credits'])for(const role of ['anon','authenticated','service_role'])assert.equal((await db.query("select has_table_privilege($1,$2,'select') ok",[role,'netbud.'+table])).rows[0].ok,false);

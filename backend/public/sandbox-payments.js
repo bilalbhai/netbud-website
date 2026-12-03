@@ -15,7 +15,7 @@ function stripeCheckout(data){
 }
 function controls(disabled){$('create').disabled=disabled;$('status').disabled=disabled;}
 async function api(path, body, key) {
-  const token = window.NetBudStaff.token();
+  const token = await window.NetBudStaff.accessToken();
   if (!token) throw Error('Sign in again with your authenticator.');
   let response,data;
   try{

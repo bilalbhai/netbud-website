@@ -28,11 +28,17 @@ export class DurableOtpDelivery {
 }
 const titles={order_received:'Order received',order_accepted:'Order accepted',order_cancelled:'Order cancelled',quote_prepared:'Quote prepared',request_payment:'Payment instructions',request_artwork:'Artwork requested',order_update:'Order update',tracking_details:'Dispatch and tracking',artwork_retention:'Artwork retention notice',email_otp:'Your verification code'};
 Object.assign(titles,{owner_order_received:'New order to review',order_completed:'Order completed',payment_received:'Payment received',owner_payment_received:'Verified payment to review',payment_refunded:'Refund recorded',payment_dispute:'Payment review required'});
+titles.delivery_check='Authorised email forwarding test';
+Object.assign(titles,{owner_quote_accepted:'Customer quote accepted',owner_requirements_received:'Homepage preview requirements received'});
 export function renderMail(message,context,code){
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';
  let text;
- if(message.message_type==='email_otp'){
+ if(message.message_type==='delivery_check'){
+  // Operator-queued delivery checks contain no customer data or access links.
+  if(!['sales@netbud.com.au','orders@netbud.com.au','bilal@netbud.com.au'].includes(message.recipient))throw Error('Unsupported delivery-check recipient');
+  text='Authorised NetBud email routing check for '+message.recipient+'. Reference NETBUD-DELIVERY-20261203. No payment, customer order or authentication action has been created. No action is required.';
+ }else if(message.message_type==='email_otp'){
   if(!/^\d{8}$/.test(code||''))throw Error('Missing code');
   text=`Your NetBud verification code is ${code}. It expires five minutes after the request. Do not share it. If you did not request this, ignore this email.`;
  }else{
@@ -48,11 +54,14 @@ export function renderMail(message,context,code){
    const amount=new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(p.amount_cents/100);
    text=message.message_type==='payment_refunded'?`Stripe reports a completed refund of ${amount}. Bank processing times may apply.`:message.message_type==='payment_dispute'?`Stripe reports a dispute for ${amount}. Payment and fulfilment are on hold pending owner review.`:`A payment of ${amount} has been independently verified with Stripe. Order acceptance and artwork/production checks still apply. This acknowledgement is not a tax invoice.`;
   }else if(message.message_type==='owner_order_received')text='A new customer order has been recorded and needs review. Confirm its requirements and payment state in the authorised NetBud workspace before accepting or starting work.';
+  else if(message.message_type==='owner_quote_accepted')text='The customer has accepted a specific quote version. Review the recorded approval and outstanding payment in the NetBud owner dashboard. This is not a payment confirmation.';
+  else if(message.message_type==='owner_requirements_received')text='Business requirements have been received for this homepage preview. Review them in the NetBud owner dashboard and follow the recorded contact preference.';
   else if(message.message_type==='order_completed')text='NetBud has marked your order completed. View its recorded progress and any supplied tracking in your account. Contact NetBud if you need assistance.';
   else if(message.message_type==='artwork_retention')text='Your temporary artwork is scheduled for deletion 90 days after completion, and no sooner than seven days after this notice is delivered. Contact sales@netbud.com.au if you need a copy or have an unresolved issue. Required financial records are retained separately.';
   else {if(!context.draft?.body)throw Error('Owner-prepared message required');text=context.draft.body;}
   const account=context.production&&['https://netbud.com.au/account/','https://www.netbud.com.au/account/','https://netbud-production.pages.dev/account/'].includes(context.account_url)?context.account_url:null;
-  text=`Order ${ref}\n\n${text}\n\n`+(account?`View the recorded order in your NetBud account: ${account}`:context.production?'View your recorded order through your NetBud account when available.':'View recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.');
+  const owner=message.message_type.startsWith('owner_');
+  text=`Order ${ref}\n\n${text}\n\n`+(account?owner?`Review in your NetBud owner dashboard: ${account.replace('/account/','/admin/')}`:`View the recorded order in your NetBud account: ${account}`:context.production?'View your recorded order through your NetBud account when available.':'View recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.');
  }
  return {to:message.recipient,subject:`NetBud | ${title}${ref?' | '+ref:''}`,text};
 }

@@ -1,6 +1,6 @@
 // Invited staff only. Tokens exist in memory; no localStorage, registration or role selection.
 window.NetBudStaff=(()=>{
- let config,token=null,expires=0,preMfa=null,factor=null,botScript;
+ let config,token=null,expires=0,preMfa=null,factor=null,botScript,restoring;
  const $=id=>document.getElementById(id);
  function clearQr(){const image=$('enrol-qr');if(image){image.removeAttribute('src');image.hidden=true;}}
  function showQr(svg){
@@ -19,13 +19,14 @@ window.NetBudStaff=(()=>{
    if(!r.ok){
     let code;try{const v=await r.json();code=v?.error_code||v?.code;}catch{}
     if(code==='mfa_verification_failed')throw Object.assign(new Error('The authenticator code was not accepted. Enter a fresh code from your existing NetBud authenticator.'),{authCode:code});
+    if(r.status===401&&jwt)throw Object.assign(new Error('Your sign-in session expired. Enter your password to sign in again.'),{authCode:'pending_session_expired'});
     throw Error('rejected');
    }
    // Supabase logout may succeed with no response body. No other Auth operation
    // may treat an empty response as a token, factor or MFA verification result.
    if(r.status===204&&path==='logout?scope=local')return null;
    const v=await r.json();if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid response');return v;
-  }catch(error){if(error.authCode==='mfa_verification_failed')throw error;throw Error('Authentication could not be completed. Check your details or contact the owner.');}
+  }catch(error){if(['mfa_verification_failed','pending_session_expired'].includes(error.authCode))throw error;throw Error('Authentication could not be completed. Check your details or contact the owner.');}
  }
  async function bot(){
   if(!config?.turnstileSiteKey)throw Error('Security verification is not configured.');
@@ -42,10 +43,16 @@ window.NetBudStaff=(()=>{
   }catch{throw Error('Staff authentication is not configured or is temporarily unavailable. Please try again.');}
  }
  function clear(){token=null;expires=0;preMfa=null;factor=null;clearQr();if($('enrol-secret'))$('enrol-secret').textContent='';if($('staff-code'))$('staff-code').value='';}
+ async function session(method='GET',body){const r=await fetch('/api/staff-session',{method,credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok){const error=Object.assign(Error(r.status===401?'Sign in to continue.':'Your session is temporarily unavailable. Please try again.'),{status:r.status});throw error;}const v=await r.json();if(method!=='DELETE'){if(typeof v.access_token!=='string'||!Number.isFinite(v.expires_in))throw Error('Session unavailable.');token=v.access_token;expires=Date.now()+v.expires_in*1000;}return v;}
+ async function restore(){if(!restoring)restoring=session().finally(()=>{restoring=null;});return restoring;}
  return {
  token(){if(Date.now()>=expires){token=null;return null;}return token;},
- async logout(){const current=token;clear();if(current)await provider('logout?scope=local',{},current);},
+ async accessToken(){if(!token||expires<=Date.now()+60000)await restore();return token;},
+ async logout(){try{if(!token||expires<=Date.now()+60000)await restore();await session('DELETE');}finally{clear();}},
  bind(onReady,say){
+  const remember=document.createElement('label'),checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='staff-remember';checkbox.checked=true;remember.append(checkbox,document.createTextNode(' Remember me on this device'));$('login-form').insertBefore(remember,$('login-button'));
+  $('login-form').hidden=true;say('Restoring your secure session…');
+  loadConfig().then(()=>restore()).then(()=>onReady()).catch(error=>{if(error.status!==401)say(error.message);else say('Sign in securely.');}).finally(()=>{$('login-form').hidden=false;});
   $('login-form').onsubmit=async e=>{
    e.preventDefault();$('login-button').disabled=true;
    try{
@@ -62,15 +69,15 @@ window.NetBudStaff=(()=>{
       factor=pending[0]?.id;
      }
      if(!factor){const enrol=await provider('factors',{factor_type:'totp',friendly_name:'NetBud staff'},preMfa);factor=enrol.id;if(!enrol.totp?.secret)throw Error('Could not prepare TOTP enrollment.');$('enrol-secret').textContent='Add a new NetBud entry in your authenticator. Manual setup key (time based): '+enrol.totp.secret;showQr(enrol.totp.qr_code);}
-     $('staff-code-section').hidden=false;$('staff-code').required=true;$('staff-code').focus();say('Enter the six-digit code from your authenticator. Do not share or record your setup key.');return;
+     $('staff-password').disabled=true;$('staff-email').readOnly=true;$('login-button').textContent='Verify authenticator code';$('staff-code-section').hidden=false;$('staff-code').required=true;$('staff-code').focus();say('Enter the six-digit code from your authenticator.');return;
     }
     const challenge=await provider('factors/'+encodeURIComponent(factor)+'/challenge',{},preMfa);
     const v=await provider('factors/'+encodeURIComponent(factor)+'/verify',{challenge_id:challenge.id,code:$('staff-code').value.trim()},preMfa);
     $('staff-code').value='';$('enrol-secret').textContent='';clearQr();if(typeof v.access_token!=='string'||!v.access_token||!Number.isFinite(v.expires_in)||v.expires_in<=0)throw Error('MFA verification failed.');
-    token=v.access_token;expires=Date.now()+Math.min(v.expires_in,1800)*1000;preMfa=null;factor=null;await onReady();
+    await session('POST',{access_token:v.access_token,refresh_token:v.refresh_token,expires_in:v.expires_in,remember:$('staff-remember').checked});preMfa=null;factor=null;$('staff-password').disabled=false;$('staff-email').readOnly=false;await onReady();
    }catch(error){
-    if(error.authCode==='mfa_verification_failed'&&preMfa&&factor){$('staff-code').value='';$('staff-code').focus();say(error.message);}
-    else{clear();$('staff-code-section').hidden=true;$('staff-code').required=false;say(error.message);}
+    if(preMfa&&factor&&error.authCode!=='pending_session_expired'){$('staff-code').value='';$('staff-code').focus();say(error.message);}
+    else{clear();$('staff-password').disabled=false;$('staff-email').readOnly=false;$('login-button').textContent='Continue securely';$('staff-code-section').hidden=true;$('staff-code').required=false;say(error.message);}
    }
    finally{$('login-button').disabled=false;}
   };

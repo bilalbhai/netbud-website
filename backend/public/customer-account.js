@@ -17,5 +17,11 @@
  $('logout').addEventListener('click',()=>work(async()=>{await api('logout',{});$('account').hidden=true;$('signin').hidden=false;$('code-form').hidden=true;$('orders').replaceChildren();$('identity').textContent='';$('code').value='';say('Signed out securely.');}));
  $('previous').addEventListener('click',()=>work(async()=>{page=Math.max(0,page-1);await load();}));$('next').addEventListener('click',()=>work(async()=>{page++;await load();}));
  setInterval(controls,1000);window.addEventListener('pagehide',()=>{$('code').value='';});
- (async()=>{try{config=await api('config');try{await load();}catch{say('Enter your email to receive a sign-in code.');}}catch(e){say(e.message);}controls();})();
+ async function restoreAccount(){
+  $('signin').hidden=true;say('Restoring your secure session…');
+  try{config=await api('config');await load();}
+  catch(e){$('signin').hidden=false;say(e.message);}
+  controls();
+ }
+ restoreAccount();
 })();

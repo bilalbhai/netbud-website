@@ -60,6 +60,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
   if(destination==='checkout/checkout.js')text=text.replaceAll('No payment taken or email sent.','No payment taken. Notification delivery is tracked separately.');
   if(destination.endsWith('.js'))text=text.replaceAll('/api/test/','/api/ordering/');
   if(destination==='admin/admin.js'){
+   text=text.replace('async function api(path,body,key){const r=','async function api(path,body,key){await window.NetBudStaff.accessToken();const r=');
    text=text.replace(/^\$\('login-form'\)\.onsubmit=.*$/m,"window.NetBudStaff.bind(async()=>{await enter();say('Staff MFA session opened.');},say);");
    text=text.replace("await api('session/logout',{});","try{await window.NetBudStaff.logout();}finally{out();}");
    if(text.includes('capability')||text.includes('session/exchange'))throw Error('Local capability login leaked');

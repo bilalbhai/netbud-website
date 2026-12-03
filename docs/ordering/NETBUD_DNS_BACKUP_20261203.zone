@@ -1,0 +1,61 @@
+; Domain: netbud.com.au
+; Exported (y-m-d hh:mm:ss): 2026-12-03 09:34:39
+;
+; This file is intended for use for informational and archival
+; purposes ONLY and MUST be edited before use on a production
+; DNS server.
+;
+; In particular, you must update the SOA record with the correct
+; authoritative name server and contact e-mail address information,
+; and add the correct NS records for the name servers which will
+; be authoritative for this domain.
+;
+; For further information, please consult the BIND documentation
+; located on the following website:
+;
+; http://www.isc.org/
+;
+; And RFC 1035:
+;
+; http://www.ietf.org/rfc/rfc1035.txt
+;
+; Please note that we do NOT offer technical support for any use
+; of this zone data, the BIND name server, or any other third-
+; party DNS software.
+;
+; Use at your own risk.
+
+
+$ORIGIN netbud.com.au.
+
+; SOA Record
+@	3600	 IN 	SOA	ns41.domaincontrol.com.	dns.jomax.net. (
+					2026120202
+					28800
+					7200
+					604800
+					3600
+					)
+
+; A Record
+@	3600	 IN 	A	15.197.225.128
+@	3600	 IN 	A	3.33.251.168
+
+; CNAME Record
+rsend	3600	 IN 	CNAME	rsend-apne1.forge.rmta.net.
+send	3600	 IN 	CNAME	send.forge.rmta.net.
+www	3600	 IN 	CNAME	netbud-production.pages.dev.
+_domainconnect	3600	 IN 	CNAME	_domainconnect.gd.domaincontrol.com.
+
+; MX Record
+@	3600	 IN 	MX	0	mx1.forwardemail.net.
+@	3600	 IN 	MX	0	mx2.forwardemail.net.
+
+; NS Record
+@	3600	 IN 	NS	ns41.domaincontrol.com.
+@	3600	 IN 	NS	ns42.domaincontrol.com.
+
+; TXT Record
+@	3600	 IN 	TXT	"forward-email=mdbilalzafar0@gmail.com"
+resend._domainkey	3600	 IN 	TXT	"p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDBqth3UnGttJHUAVw+nliv/EOzi/+xtaHRiR3FOf2uIDfnrwa4spxYL8136Z0xSclIS0PcTIYshqc3y/OfMUYc3remGiqLkA3nsG2hHW9qh7K94n6DU/3FbKVWOQnsQpGMlGvAHhcGzxcdH0Egd64cSLlYBDLNZokjv0Hz0jCUrQIDAQAB"
+_dmarc	3600	 IN 	TXT	"v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:dmarc_rua@onsecureserver.net;"
