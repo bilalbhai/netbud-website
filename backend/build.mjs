@@ -27,6 +27,17 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
  if(environment==='production'){delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];appFiles['admin/setup/index.html']='production-setup.html';appFiles['admin/setup/setup.js']='production-setup.js';appFiles['admin/setup/login.css']='production-email.css';appFiles['account/index.html']='customer-account.html';appFiles['account/account.js']='customer-account.js';appFiles['account/account.css']='customer-account.css';appFiles['account/privacy/index.html']='customer-privacy.html';appFiles['checkout/customer.js']='customer-checkout.js';appFiles['payment/payment.js']='customer-payments.js';for(const dest of ['payment/index.html','payment/success/index.html','payment/cancel/index.html'])appFiles[dest]='customer-payment.html';}
+ if(environment==='production'){
+  const script=await readFile(path.join(root,'js/storefront.js'));
+  await writeFile(path.join(publicDir,'js/storefront.js'),script);
+  const existing=manifest.find(x=>x.path==='js/storefront.js');
+  if(existing)existing.sha256=sha(script);else manifest.push({path:'js/storefront.js',sha256:sha(script),application:true});
+  for(const file of manifest.filter(x=>x.path.endsWith('.html'))){
+   const target=path.join(publicDir,file.path);let html=await readFile(target,'utf8');
+   html=html.replace('</body>','<script src="/js/storefront.js?v=20261203" defer></script></body>');
+   await writeFile(target,html);file.sha256=sha(html);
+  }
+ }
  const transform=(text,destination)=>{
   if(destination.endsWith('.html')){
    text=text.replace('Synthetic local workspace only. No actual MFA login, real mail, payment gateway or live carrier connection. All figures come from the local test database.','Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.');
@@ -34,7 +45,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
     text=text.replace('<script src="/admin/admin.js" defer>','<script src="/admin/staff-auth.js" defer></script><script src="/admin/admin.js" defer>');
     const start=text.indexOf('<section class="panel" id="login">'),end=text.indexOf('<div id="workspace"');if(start<0||end<0)throw Error('Login template boundary changed');
     text=text.slice(0,start)+'<section class="panel" id="login"><h2>Staff sign in</h2><p>Invited staff only. Customer accounts are not created.</p><form id="login-form"><label for="staff-email">Staff email</label><input id="staff-email" type="email" autocomplete="username" required><label for="staff-password">Password</label><input id="staff-password" type="password" autocomplete="current-password"><div id="staff-bot" aria-label="Security verification"></div><div id="staff-code-section" hidden><img id="enrol-qr" alt="Scan this QR code with your authenticator app" hidden><p id="enrol-secret"></p><label for="staff-code">Authenticator code</label><input id="staff-code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></div><button id="login-button">Continue securely</button></form></section>'+text.slice(end);
-  }else if(destination.startsWith('checkout/')||destination.startsWith('track/')){text=text.replace('<script src=', '<script src="/checkout/staging-bot.js" defer></script><script src=');text=text.replace(/Local development only\.[\s\S]*?<\/p>/,'Isolated staging only. Use synthetic details and owner-approved test addresses. No payment is taken. Real email tests require separate owner approval.</p>');}
+  }else if(destination.startsWith('checkout/')||destination.startsWith('track/')){text=text.replace('<script src=', '<script src="/checkout/staging-bot.js" defer></script><script src=');text=text.replace(/Local development only\.[\s\S]*?<\/p>/,'Isolated staging only. Use synthetic details and owner-approved test addresses. Test payments are disabled. Real email tests require separate owner approval.</p>');}
   }
   if(destination==='checkout/checkout.js')text=text.replaceAll('No payment taken or email sent.','No payment taken. Notification delivery is tracked separately.');
   if(destination.endsWith('.js'))text=text.replaceAll('/api/test/','/api/ordering/');
@@ -68,7 +79,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    if(destination==='admin/staff-auth.js')text=text.replaceAll('/api/staging/config','/api/config');
    text=text.replaceAll('/api/staging/config','/api/config').replaceAll('Recorded in staging: ','Recorded: ');
    text=text.replaceAll('Isolated staging workspace. Synthetic orders only. Notifications remain off until the owner approves controlled testing.','NetBud staff workspace. Access is restricted to authorised staff.');
-   text=text.replaceAll('Isolated staging only. Use synthetic details and owner-approved test addresses. No payment is taken. Real email tests require separate owner approval.','Guest checkout. Payment and order confirmation are recorded separately.');
+   text=text.replaceAll('Isolated staging only. Use synthetic details and owner-approved test addresses. Test payments are disabled. Real email tests require separate owner approval.','Guest checkout. Payment and order confirmation are recorded separately.');
   }
   return text;
  };
