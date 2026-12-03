@@ -4,7 +4,7 @@ Branch: `codex/netbud-phase-c-checkout`, based on Phase B commit `8eae4a4`. Deve
 
 ## Implemented
 
-Local mobile-friendly checkout uses existing NetBud CSS, logo, colours and the `netbud-quote-basket-v1` format. Customers provide name, test email and phone; business is optional. Physical orders require Australian shipping address or pickup by arrangement at 67–71 Great Western Highway, Parramatta NSW 2150. Services can coexist with fixed-price NFC items; quote-required services are shown separately without being charged.
+Local mobile-friendly checkout uses existing NetBud CSS, logo, colours and the `netbud-quote-basket-v1` format. Customers provide name, test email and phone; business is optional. Physical orders require Australian shipping address or pickup by arrangement at Westfield Parramatta area, NSW 2150. Services can coexist with fixed-price NFC items; quote-required services are shown separately without being charged.
 
 Server catalogue and estimate endpoints read the private database. Server order creation independently calculates the actual total. Shipping is A$14.95, free at A$99 physical subtotal, with services excluded. Pickup is free, subject to confirmation. UUID-backed unique NB reference and pending-payment/pending-owner-review statuses are returned. Repeat requests with the same key replay the existing order; duplicate submissions are disabled while pending and retries retain their request key in the current page session. A payload digest and retry key (no customer fields) also survive reload in sessionStorage when available; resubmitting identical details reuses that key. If storage is blocked, do not restart an uncertain request after reload without checking the local database.
 

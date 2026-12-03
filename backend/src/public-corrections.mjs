@@ -2,7 +2,6 @@
 export const pickupArea='Local Pickup — Westfield Parramatta Area, NSW 2150';
 export const configured='Fully configured by NetBud — ready to use.';
 export function correctPublicText(text,name=''){
- text=text.replace(/(?:67\s*[–—-]\s*71\s*)?Great Western Highway(?:,?\s*Parramatta)?(?:,?\s*NSW)?(?:\s*2150)?/gi,'Westfield Parramatta area, NSW 2150').replace(/67(?:-|%E2%80%93|%E2%80%94)71(?:%20|\+)*Great(?:%20|\+)*Western(?:%20|\+)*Highway[^"'<> ]*/gi,'Westfield%20Parramatta%20NSW%202150');
  text=text.replace(/"streetAddress"\s*:\s*"Westfield Parramatta area, NSW 2150",?/g,'');
  text=text.replace(/<p[^>]*>Your name, email and phone number are all we need to start\.<\/p>/g,'').replace(/<small>We’ll use your details to respond to this request\.[\s\S]*?<\/small>/g,'').replace(/<p[^>]*>We’ll use your details to respond to this request\.[\s\S]*?<\/p>/g,'');
  text=text.replace(/<p[^>]*>Required fields are marked \*\. Please don’t include passwords,[\s\S]*?<\/p>/g,'').replace(/<div[^>]*>\s*<strong>Before you send<\/strong>[\s\S]*?<\/div>/g,'');

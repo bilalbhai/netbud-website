@@ -21,7 +21,7 @@ Review catalogue comments, generated products, basket/checkout, quotes, policies
 | Title | “Tax invoice” only after required information and tax logic are approved |
 | Seller | NetBud; verified legal seller/trading-name relationship pending |
 | ABN | **Pending — blocks issue** |
-| Contact | 67–71 Great Western Highway, Parramatta NSW 2150; sales@netbud.com.au; owner to verify |
+| Contact | Westfield Parramatta area, NSW 2150; sales@netbud.com.au; owner to verify |
 | Identifier/date | Unique immutable invoice number, issue date and related order reference |
 | Buyer | Customer identity/contact; recipient identity or ABN where required, including totals at least A$1,000 |
 | Lines | Description, quantity, agreed price, reviewed classification and GST treatment |
@@ -41,7 +41,7 @@ Payment instructions follow review. NetBud records a transfer only after checkin
 
 Personalised products require agreed instructions and approval of a validated proof. Uploads and online final approval are not active; arrange artwork by email. Production requires recorded acceptance, payment and artwork approval. Confirm turnaround/delivery estimates individually; do not promise invented dispatch times or carrier scans.
 
-Existing shipping terms: A$14.95 within Australia, free when physical products total at least A$99. Pickup at 67–71 Great Western Highway, Parramatta NSW 2150 is by arrangement, with readiness/collection confirmation. Review these terms before publication; no price changes here.
+Existing shipping terms: A$14.95 within Australia, free when physical products total at least A$99. Pickup at Westfield Parramatta area, NSW 2150 is by arrangement, with readiness/collection confirmation. Review these terms before publication; no price changes here.
 
 ## Proposed consumer remedies
 
