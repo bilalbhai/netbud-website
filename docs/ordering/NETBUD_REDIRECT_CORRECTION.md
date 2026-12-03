@@ -1,4 +1,4 @@
-# Apex redirect correction — applied, HTTPS validation pending
+# Apex redirect correction — HTTPS verified
 
 3 December 2026. `https://netbud.com.au/` returns 301 to www, but both HTTP and HTTPS subpages return 404 from GoDaddy's forwarding service (also reproduced in Chrome). The current GoDaddy forwarding editor has no path-preservation control. The www application is healthy. Cloudflare currently has no DNS zone for this domain.
 
@@ -16,3 +16,9 @@ Rollback: restore GoDaddy nameservers `ns41.domaincontrol.com` and `ns42.domainc
 - GoDaddy accepted the nameserver change to `keaton.ns.cloudflare.com` / `novalee.ns.cloudflare.com`. Public resolver 1.1.1.1 now returns those NS and Cloudflare apex IPs. Direct authoritative queries confirm unchanged ForwardEmail MX and catchall TXT, plus www CNAME.
 - HTTP apex `/shop/?nb_check=path` returned 301 with exact destination `https://www.netbud.com.au/shop/?nb_check=path` from Cloudflare.
 - HTTPS was still awaiting automatic Universal SSL issuance at the initial post-cutover check. Cloudflare explicitly states it validates on the owner's behalf; both published certificate TXT challenges were present. No TLS verification was bypassed. www stays DNS only and its existing Pages HTTPS certificate remains valid.
+
+## Final HTTPS verification — 3 December, 21:18 Sydney
+
+Automatic certificate issuance completed without another Cloudflare configuration change. TLS-validated requests to both public Cloudflare addresses (`104.21.4.49`, `172.67.131.171`) returned 301 for apex HTTPS. Root, `/shop/` and `/homepage-preview/` preserved their paths and query parameters. The encoded query `?next=%2Faccount%2F&ref=a%2Bb` was preserved exactly. Following the homepage-preview redirect finished at canonical www with HTTP 200. No insecure TLS flags were used.
+
+Public resolvers 1.1.1.1 and 8.8.8.8 return the Cloudflare addresses. This Windows machine's upstream resolver still cached the former GoDaddy addresses even after clearing the local cache; the old cached response initially had about 14 minutes remaining. This is residual resolver propagation, not a certificate or redirect-rule defect. No DNS-server overrides or hosts-file entries were introduced. Existing MX and forwarding TXT were rechecked unchanged. No further deployment, authentication, Stripe or email changes were made for certificate activation.
