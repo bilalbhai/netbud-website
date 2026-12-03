@@ -21,7 +21,7 @@ const output=path.resolve('docs/ordering/screenshots/owner-dashboard');await fs.
 try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:970}});
-  let role='owner', sends=0;const errors=[];
+  let role='owner', sends=0;const errors=[],customRoles=[],invitations=[];
   const template={published:null,versions:[],tests:[],sample:{subject:'NetBud Order #620221401',text:'We will review your order within the next 24 hours.',order_number:'#620221401'}};
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
@@ -35,6 +35,25 @@ try{
         return route.fulfill({json:{changed:true}});
       }
       return route.fulfill({json:{rows:[{user_id:'90000000-0000-4000-8000-000000000003',display_name:'Example staff',email:'staff@example.test',role:'support',active:true}]}});
+    }
+    if(url.pathname==='/api/admin/staff-permissions'){
+      assert.equal(role,'owner');
+      if(route.request().method()==='GET')return route.fulfill({json:url.searchParams.has('id')
+        ?{role_id:null,capabilities:null,available:['orders','note']}:{roles:customRoles}});
+      const {action,data}=route.request().postDataJSON();
+      if(action==='role_save'){
+        const id=crypto.randomUUID();customRoles.push({...data,id});return route.fulfill({json:{id}});
+      }
+      assert.equal(action,'member_save');assert.deepEqual(data.capabilities,['orders']);
+      return route.fulfill({json:{...data}});
+    }
+    if(url.pathname==='/api/admin/staff-invitations'){
+      assert.equal(role,'owner');
+      if(route.request().method()==='GET')return route.fulfill({json:{invitations}});
+      const {action,data}=route.request().postDataJSON();assert.equal(action,'create');
+      const id=crypto.randomUUID(),expires_at=new Date(Date.now()+3600000).toISOString();
+      invitations.push({...data,id,expires_at,display_name:data.name});
+      return route.fulfill({json:{id,expires_at,link:origin+'/admin/#invite='+'a'.repeat(64)}});
     }
     if(url.pathname==='/api/admin/mail-templates'){
       assert.equal(role,'owner');
@@ -71,9 +90,9 @@ try{
       assert.equal(url.searchParams.get('from'),'2026-12-01');
       return route.fulfill({contentType:'text/csv',body:'order_number\n620221401'});
     }
-    const data={session:{...owner,role},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[{id:'90000000-0000-4000-8000-000000000005',name:order.name,email:'customer@example.test',orders:1}]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
+    const data={session:{...owner,role,...(role==='designer'?{capabilities:[]}:{})},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[{id:'90000000-0000-4000-8000-000000000005',name:order.name,email:'customer@example.test',orders:1}]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
     const resource=url.pathname.split('/').at(-1);
-    if(role!=='owner'&&['staff','operations','customers','reports'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
+    if(role!=='owner'&&['staff','operations','customers','reports','orders'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
     if(!Object.hasOwn(data,resource))throw Error('Unexpected API '+resource);
     return route.fulfill({json:data[resource]});
   });
@@ -120,7 +139,22 @@ try{
   await page.screenshot({path:path.join(output,'mail-templates-'+width+'.png')});
   if(width<821)await page.locator('#owner-menu').click();
   await page.locator('#staff-tab').click();
+  await page.getByText('Staff invitations',{exact:true}).click();
+  await page.getByLabel('Full name',{exact:true}).fill('Example invite');
+  await page.locator('#table').getByLabel('Staff email',{exact:true}).fill('invite@example.test');
+  await page.getByRole('button',{name:'Create invitation',exact:true}).click();
+  await page.getByRole('button',{name:'Copy invitation link',exact:true}).waitFor();
+  await page.getByText('Custom roles',{exact:true}).click();
+  await page.getByLabel('Role name',{exact:true}).fill('Example role');
+  await page.getByRole('button',{name:'Save role',exact:true}).click();
+  await page.getByText('Custom role saved.',{exact:true}).waitFor();
   await page.getByText('Example staff · Customer Support · Active',{exact:true}).click();
+  await page.getByText('Individual permissions',{exact:true}).click();
+  const individual=page.locator('details').filter({has:page.locator('summary:text-is("Individual permissions")')}).last();
+  await individual.getByLabel('Use access profile defaults').uncheck();
+  await individual.getByLabel('Add internal order notes').uncheck();
+  await individual.getByRole('button',{name:'Save permissions',exact:true}).click();
+  await page.getByText('Individual permissions saved.',{exact:true}).waitFor();await checkOverflow();
   await page.getByRole('button',{name:'View recent activity',exact:true}).click();
   await page.getByText('order accepted',{exact:false}).waitFor();
   await page.screenshot({path:path.join(output,'staff-management-'+width+'.png')});
@@ -136,6 +170,7 @@ try{
   await page.locator('#table article').getByText('Delivered',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   role='designer';await page.goto(origin+'/admin/#notifications');await page.reload();await page.getByRole('heading',{name:'Business overview'}).waitFor();assert.equal(await page.locator('#staff-tab').isVisible(),false);assert.equal(await page.locator('#notifications-tab').isVisible(),false);
+  assert.equal(await page.locator('#orders-tab').isVisible(),false);
   await context.close();console.log('Verified '+width+'px with synthetic owner and staff sessions.');
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -83,6 +83,41 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'send',p_data:value.data,p_key:key,p_hash:await digest(JSON.stringify(value.data))}));
   }
  }
+ if(path==='/api/admin/staff-permissions'){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['id']);
+   if(query.id)uuid(query.id);
+   return reply(200,await repo.rpc('netbud_staff_permissions',{p_actor:identity.id,p_action:query.id?'member':'roles',p_data:query}));
+  }
+  if(request.method==='POST'){
+   const requestBody=await body();keys(requestBody,['action','data']);
+   const {action,data}=requestBody;
+   if(action==='role_save'){
+    keys(data,['id','label','base_role','capabilities']);if(data.id)uuid(data.id);text(data.label,1,80);
+   }else if(action==='member_save'){
+    keys(data,['id','role_id','capabilities']);uuid(data.id);if(data.role_id)uuid(data.role_id);
+   }else fail(400,'invalid_input');
+   if(!(action==='member_save'&&data.capabilities===null)&&(!Array.isArray(data.capabilities)||data.capabilities.length>12||data.capabilities.some(v=>typeof v!=='string'||!(/^[a-z_]{1,32}$/).test(v))))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_staff_permissions',{p_actor:identity.id,p_action:action,p_data:data}));
+  }
+ }
+ if(path==='/api/admin/staff-invitations'){
+  if(request.method==='GET')return reply(200,await repo.rpc('netbud_staff_invitation',{p_actor:identity.id,p_action:'list'}));
+  if(request.method==='POST'){
+   const requestBody=await body();keys(requestBody,['action','data']);
+   if(requestBody.action==='revoke'){
+    keys(requestBody.data,['id']);uuid(requestBody.data.id);
+    return reply(200,await repo.rpc('netbud_staff_invitation',{p_actor:identity.id,p_action:'revoke',p_data:requestBody.data}));
+   }
+   if(requestBody.action!=='create')fail(400,'invalid_input');
+   keys(requestBody.data,['email','name','role']);
+   text(requestBody.data.email,3,254);text(requestBody.data.name,1,120);
+   if(!['designer','fulfilment','support'].includes(requestBody.data.role))fail(400,'invalid_input');
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
+   const record=await repo.rpc('netbud_staff_invitation',{p_actor:identity.id,p_action:'create',p_data:{...requestBody.data,digest:await digest(token)}});
+   return reply(201,{...record,link:origin+'/admin/#invite='+token});
+  }
+ }
  if(path==='/api/admin/staff-management'){
   if(request.method==='GET'){
    const query=Object.fromEntries(u.searchParams);keys(query,['search','page','id']);

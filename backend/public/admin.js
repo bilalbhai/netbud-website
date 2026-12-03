@@ -24,12 +24,16 @@ else if(key==='shipment_items'){input=el('div',undefined,wrap);for(const item of
 else{input=el(['scope','message','note','notes','milestones','manifest'].includes(key)?'textarea':'input',undefined,wrap);if(key==='validity_days'){input.type='number';input.min=1;input.max=90;input.value=14;}if(['amount','deposit'].includes(key)){input.type='number';input.min=0;input.step='0.01';input.value=0;}if(['verified','active','pickup_confirmed','reviewed','hold'].includes(key)){input.type='checkbox';input.checked=key==='active';}if(key==='email')input.type='email';if(key==='milestones'){input.value='[]';el('p','Optional stages as [{"label":"Deposit","amount_cents":100,"due_date":"2026-12-01"}]. Stages must sum to the quote total.',wrap);}if(key==='source')input.value='https://example.test/contact/';if(key==='type')input.value='Test enquiry';if(key==='dispatch_date'||key==='received_at')input.type='datetime-local';if(key==='manifest'){input.placeholder='[{"design":1,"sha256":"64 hex characters","reference":"private proof archive reference"}]';}if(key==='from_email')input.type='email';}
 input.id='f-'+key;if(key==='dispute')input.onchange=()=>{const d=detail?.stripe_live?.disputes?.find(d=>d.dispute_id===input.value),field=$('f-event_reference');if(field)field.value=d?.history.at(-1)?.event_id||'';};if(key==='event_reference'){input.readOnly=true;const selected=$('f-dispute')?.value,d=detail?.stripe_live?.disputes?.find(d=>d.dispute_id===selected);input.value=d?.history.at(-1)?.event_id||'';}if(!['shipment_items','milestones','tracking','dispatch_date','notes','shipment_id','active','pickup_confirmed','hold'].includes(key))input.required=true;}}
 async function act(fn){if(busy)return;busy=true;$('save').disabled=true;try{await fn();}catch(e){say(e.message);}finally{busy=false;$('save').disabled=false;}}
-function configure(){const owner=session.role==='owner',support=session.role==='support';$('role').textContent='Synthetic '+session.role;if($('customers-tab'))$('customers-tab').hidden=!owner;$('reports-tab').hidden=!owner;$('staff-tab').hidden=!owner;$('export').hidden=!owner;$('enquiries-tab').hidden=!owner&&!support;$('sort').disabled=!owner;$('action').replaceChildren();const actions=owner?Object.keys(config).filter(action=>action!=='dispute_review'||session.livePaymentsEnabled):session.role==='fulfilment'?['note','shipment']:support?['note','draft_email','request_artwork','order_update','tracking_details','enquiry_status']:['note'];for(const a of actions){const o=el('option',labels[a],$('action'));o.value=a;}fields();}
+function configure(){const owner=session.role==='owner',support=session.role==='support';$('role').textContent='Synthetic '+session.role;if($('customers-tab'))$('customers-tab').hidden=!owner;$('reports-tab').hidden=!owner;$('staff-tab').hidden=!owner;$('export').hidden=!owner;$('enquiries-tab').hidden=!allowed('enquiries',support);$('orders-tab').hidden=!allowed('orders');$('sort').disabled=!owner;$('action').replaceChildren();const actions=owner?Object.keys(config).filter(action=>action!=='dispute_review'||session.livePaymentsEnabled):session.role==='fulfilment'?['note','shipment']:support?['note','draft_email','request_artwork','order_update','tracking_details','enquiry_status']:['note'];for(const a of actions.filter(a=>allowed(a)&&(a==='enquiry_status'?allowed('enquiries',support):allowed('orders')))){const o=el('option',labels[a],$('action'));o.value=a;}fields();}
 const viewTitles={overview:'Overview',orders:'Orders',customers:'Customers',enquiries:'Enquiries',reports:'Analytics & Reports',staff:'Staff & Access',notifications:'Email delivery history',templates:'Email templates'};
+function allowed(permission,fallback=true){
+ return session.role==='owner'||(Array.isArray(session.capabilities)?session.capabilities.includes(permission):fallback);
+}
 function canOpen(name){
- if(['overview','orders'].includes(name))return true;
+ if(name==='overview')return true;
+ if(name==='orders')return allowed('orders');
  if(name==='templates'&&document.body.dataset.production!=='true')return false;
- if(name==='enquiries')return ['owner','support'].includes(session.role);
+ if(name==='enquiries')return allowed('enquiries',session.role==='support');
  return session.role==='owner'&&Object.hasOwn(viewTitles,name);
 }
 function showView(){
@@ -38,13 +42,14 @@ function showView(){
  $('owner-records').hidden=view==='overview';
  $('owner-filters').hidden=!['orders','customers','enquiries'].includes(view);
  $('owner-pagination').hidden=!['orders','customers','enquiries'].includes(view);
- $('owner-actions').hidden=!['orders','enquiries','staff'].includes(view)||view==='staff'&&document.body.dataset.production==='true';
+ $('owner-actions').hidden=!$('action').options.length||!['orders','enquiries','staff'].includes(view)||view==='staff'&&document.body.dataset.production==='true';
  $('business-exports').hidden=view!=='reports'||session.role!=='owner';
  $('detail').hidden=view!=='orders'||!detail;
  $('customer-detail').hidden=true;
  $('view-title').textContent=viewTitles[view];
 }
 async function attention(){
+ if(!allowed('orders')){$('attention').replaceChildren();$('recent-orders').replaceChildren();return;}
  const [result,recent]=await Promise.all([api('orders?size=10&page=1&sort=date&status=received'),api('orders?size=5&page=1&sort=date')]);
  const activity=$('recent-orders');activity.replaceChildren();
  if(!recent.rows.length)el('p','No recent orders.',activity);

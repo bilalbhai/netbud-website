@@ -7,15 +7,34 @@ const source=await readFile(new URL('../public/staff-auth.js',import.meta.url),'
 const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic',turnstileSiteKey:'synthetic-site-key'});
 const login=()=>[Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'synthetic-factor',factor_type:'totp',status:'verified'}]})];
 const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',refresh_token:'synthetic-refresh',expires_in:expires})];
-function harness(responses,withQr=false){
+function harness(responses,withQr=false,invitation=null){
  const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret','staff-bot'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){},replaceChildren(){}}]));
  nodes['staff-email'].value='owner@example.test';nodes['staff-password'].value='synthetic-only';
  if(withQr)nodes['enrol-qr']={hidden:true,setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
  nodes['login-form'].insertBefore=()=>{};
+ nodes['login-form'].querySelector=()=>null;
+ const location={hash:invitation?'#invite='+invitation:'',pathname:'/admin/',search:''};
  const context={window:{turnstile:{render:(_box,options)=>{queueMicrotask(()=>options.callback('synthetic-turnstile-token'));return 'synthetic-widget';},remove(){}}},document:{getElementById:id=>nodes[id],createTextNode:text=>({textContent:text}),createElement(){const node={append(){}};Object.defineProperty(node,'id',{set(id){nodes[id]=node;}});return node;},head:{append(){}}},Date,AbortSignal,setTimeout,clearTimeout,queueMicrotask,fetch:async(url,options)=>{calls.push({url,options});if(url==='/api/staff-session'){if(options.method==='GET')return Response.json({error:'authentication_required'},{status:401});if(options.method==='POST'){const b=JSON.parse(options.body);return Response.json({access_token:b.access_token,expires_in:b.expires_in});}const response=responses.shift();if(response instanceof Error)throw response;return Response.json({signed_out:true});}if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
+ if(invitation){context.document.body={dataset:{production:'true'}};context.location=location;context.history={replaceState(){location.hash='';}};}
  vm.runInNewContext(source,context);let ready=0;context.window.NetBudStaff.bind(async()=>{ready++;},m=>messages.push(m));
- return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:async()=>{await new Promise(resolve=>setImmediate(resolve));return nodes['login-form'].onsubmit({preventDefault(){}});}};
+ return {api:context.window.NetBudStaff,nodes,calls,messages,location,ready:()=>ready,submit:async()=>{await new Promise(resolve=>setImmediate(resolve));return nodes['login-form'].onsubmit({preventDefault(){}});}};
 }
+test('staff invitation clears its fragment and reaches the server only after email verification and TOTP',async()=>{
+ const invite='d'.repeat(64),f=harness([configured(),Response.json({}),...login(),...verify()],false,invite);
+ assert.equal(f.location.hash,'');
+ await f.submit();
+ assert.equal(f.ready(),0);
+ assert.ok(JSON.parse(f.calls.find(call=>call.url.endsWith('/auth/v1/otp')).options.body).create_user);
+ f.nodes['staff-email-otp'].value='123456';
+ await f.submit();
+ assert.equal(f.ready(),0);
+ assert.ok(f.calls.some(call=>call.url.endsWith('/auth/v1/verify')));
+ f.nodes['staff-code'].value='123456';await f.submit();
+ assert.equal(f.ready(),1);
+ const exchange=f.calls.find(call=>call.url==='/api/staff-session');
+ assert.equal(JSON.parse(exchange.options.body).invitation,invite);
+ assert.ok(f.calls.filter(call=>call!==exchange).every(call=>!JSON.stringify(call).includes(invite)));
+});
 test('successful 204 logout clears memory without parsing JSON or retaining OTP/setup text',async()=>{
  const f=harness([configured(),...login(),...verify(),new Response(null,{status:204})]);
  await f.submit();f.nodes['staff-code'].value='123456';await f.submit();assert.equal(f.ready(),1);assert.equal(f.api.token(),'synthetic-aal2');
