@@ -1,6 +1,6 @@
 // Invited staff only. Tokens exist in memory; no localStorage, registration or role selection.
 window.NetBudStaff=(()=>{
- let config,token=null,expires=0,preMfa=null,factor=null;
+ let config,token=null,expires=0,preMfa=null,factor=null,botScript;
  const $=id=>document.getElementById(id);
  function clearQr(){const image=$('enrol-qr');if(image){image.removeAttribute('src');image.hidden=true;}}
  function showQr(svg){
@@ -27,11 +27,17 @@ window.NetBudStaff=(()=>{
    const v=await r.json();if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid response');return v;
   }catch(error){if(error.authCode==='mfa_verification_failed')throw error;throw Error('Authentication could not be completed. Check your details or contact the owner.');}
  }
+ async function bot(){
+  if(!config?.turnstileSiteKey)throw Error('Security verification is not configured.');
+  if(!window.turnstile)await(botScript ||=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.onload=resolve;s.onerror=()=>{botScript=null;reject(Error('Security verification is temporarily unavailable.'));};document.head.append(s);}));
+  const box=$('staff-bot');if(!box)throw Error('Security verification is temporarily unavailable.');box.replaceChildren();
+  return new Promise((resolve,reject)=>{let widget,done=false;const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);if(widget!==undefined)window.turnstile.remove(widget);box.replaceChildren();error?reject(Error(error)):resolve(value);};const timer=setTimeout(()=>finish('Security verification expired. Please try again.'),120000);widget=window.turnstile.render(box,{sitekey:config.turnstileSiteKey,action:'staff_login',callback:value=>finish(null,value),'error-callback':()=>finish('Security verification failed. Please try again.'),'expired-callback':()=>finish('Security verification expired. Please try again.')});});
+ }
  async function loadConfig(){
   if(config)return config;
   try{
    const r=await fetch('/api/staging/config',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('unavailable');
-   const v=await r.json();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(v?.supabaseUrl)||typeof v.publishableKey!=='string'||!v.publishableKey)throw Error('invalid');
+   const v=await r.json();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(v?.supabaseUrl)||typeof v.publishableKey!=='string'||!v.publishableKey||typeof v.turnstileSiteKey!=='string'||!v.turnstileSiteKey)throw Error('invalid');
    config=v;return config;
   }catch{throw Error('Staff authentication is not configured or is temporarily unavailable. Please try again.');}
  }
@@ -45,8 +51,8 @@ window.NetBudStaff=(()=>{
    try{
     await loadConfig();
     if(!preMfa){
-     const password=$('staff-password').value;$('staff-password').value='';
-     const v=await provider('token?grant_type=password',{email:$('staff-email').value.trim(),password});preMfa=v.access_token;
+     const password=$('staff-password').value;$('staff-password').value='';const captchaToken=await bot();
+     const v=await provider('token?grant_type=password',{email:$('staff-email').value.trim(),password,gotrue_meta_security:{captcha_token:captchaToken}});preMfa=v.access_token;
      if(typeof preMfa!=='string')throw Error('Authentication failed.');
      const user=await provider('user',null,preMfa),factors=Array.isArray(user.factors)?user.factors:[];
      factor=factors.find(x=>x.factor_type==='totp'&&x.status==='verified')?.id;

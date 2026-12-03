@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../public/staff-auth.js',import.meta.url),'utf8');
-const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic'});
+const configured=()=>Response.json({supabaseUrl:'https://synthetic.supabase.co',publishableKey:'sb_publishable_synthetic',turnstileSiteKey:'synthetic-site-key'});
 const login=()=>[Response.json({access_token:'synthetic-aal1'}),Response.json({factors:[{id:'synthetic-factor',factor_type:'totp',status:'verified'}]})];
 const verify=(expires=300)=>[Response.json({id:'synthetic-challenge'}),Response.json({access_token:'synthetic-aal2',expires_in:expires})];
 function harness(responses,withQr=false){
- const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){}}]));
+ const calls=[],messages=[],nodes=Object.fromEntries(['login-form','login-button','staff-email','staff-password','staff-code','staff-code-section','enrol-secret','staff-bot'].map(id=>[id,{value:'',textContent:'',hidden:false,required:false,disabled:false,focus(){},replaceChildren(){}}]));
  nodes['staff-email'].value='owner@example.test';nodes['staff-password'].value='synthetic-only';
  if(withQr)nodes['enrol-qr']={hidden:true,setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
- const context={window:{},document:{getElementById:id=>nodes[id]},Date,AbortSignal,fetch:async(url,options)=>{calls.push({url,options});if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
+ const context={window:{turnstile:{render:(_box,options)=>{queueMicrotask(()=>options.callback('synthetic-turnstile-token'));return 'synthetic-widget';},remove(){}}},document:{getElementById:id=>nodes[id],createElement(){return{}},head:{append(){}}},Date,AbortSignal,setTimeout,clearTimeout,queueMicrotask,fetch:async(url,options)=>{calls.push({url,options});if(!responses.length)throw Error('Unexpected provider call');const response=responses.shift();if(response instanceof Error)throw response;return response;}};
  vm.runInNewContext(source,context);let ready=0;context.window.NetBudStaff.bind(async()=>{ready++;},m=>messages.push(m));
  return {api:context.window.NetBudStaff,nodes,calls,messages,ready:()=>ready,submit:()=>nodes['login-form'].onsubmit({preventDefault(){}})};
 }
@@ -21,6 +21,9 @@ test('successful 204 logout clears memory without parsing JSON or retaining OTP/
  f.nodes['staff-code'].value='654321';f.nodes['enrol-secret'].textContent='synthetic-private-key';
  await f.api.logout();assert.equal(f.api.token(),null);assert.equal(f.nodes['staff-code'].value,'');assert.equal(f.nodes['enrol-secret'].textContent,'');
  const call=f.calls.at(-1);assert.ok(call.url.endsWith('/auth/v1/logout?scope=local'));assert.equal(call.options.method,'POST');assert.equal(call.options.headers.Authorization,'Bearer synthetic-aal2');
+});
+test('password grant includes a fresh Turnstile token in Supabase security metadata',async()=>{
+ const f=harness([configured(),...login()]);await f.submit();const call=f.calls.find(x=>x.url.includes('grant_type=password'));assert.ok(call);const body=JSON.parse(call.options.body);assert.deepEqual(body.gotrue_meta_security,{captcha_token:'synthetic-turnstile-token'});assert.equal(body.email,'owner@example.test');assert.equal(body.password,'synthetic-only');
 });
 test('logout network failure still clears local session and exposes only fixed safe error',async()=>{
  const f=harness([configured(),...login(),...verify(),new Error('PRIVATE_PROVIDER_DETAIL')]);await f.submit();await f.submit();
