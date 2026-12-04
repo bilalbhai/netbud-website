@@ -20,7 +20,7 @@
   const r=await fetch('/api/customer/orders',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const data=await r.json();signature=refs;
   for(const order of data.orders){const card=[...orders.querySelectorAll('article')].find(el=>[order.reference,'Order #'+order.reference].includes(el.querySelector('h2')?.textContent));if(!card)continue;
    if(order.homepage_preview){line(card,'Homepage preview: '+order.homepage_preview.stage.replaceAll('_',' '));if(order.homepage_preview.preview_url)link(card,order.homepage_preview.preview_url);}
-   for(const quote of order.quotes||[]){const section=document.createElement('section');line(section,'Website quote: '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(quote.total_cents/100));line(section,quote.scope);
+   for(const quote of (order.quotes||[]).filter(item=>!item.proposal)){const section=document.createElement('section');line(section,'Website quote: '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(quote.total_cents/100));line(section,quote.scope);
     if(!quote.accepted&&Date.parse(quote.expires_at)>Date.now()){const button=document.createElement('button');button.type='button';button.textContent='Accept this quote';button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/api/customer/accept-quote',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version_id:quote.id})});if(!response.ok)throw Error();location.reload();}catch{line(section,'Quote could not be accepted. Please refresh and try again.');button.disabled=false;}};section.append(button);}card.append(section);
    }
   }

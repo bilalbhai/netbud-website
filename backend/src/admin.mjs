@@ -133,6 +133,33 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    fail(400,'invalid_input');
   return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'analytics',p_from:params.from,p_to:params.to}));
  }
+ if(path==='/api/admin/quote-proposals'&&media){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['order_id']);uuid(query.order_id);
+   return reply(200,await repo.rpc('netbud_owner_proposal',{p_actor:identity.id,p_action:'list',p_data:query}));
+  }
+  if(request.method==='POST'){
+   const input=await body();keys(input,['action','data']);
+   const {action,data}=input;
+   if(!['save','publish','discard'].includes(action))fail(400,'invalid_input');
+   keys(data,action==='save'?['order_id','id','revision','replaces','contents']:['order_id','id','revision']);
+   uuid(data.order_id);uuid(data.id);
+   if(!Number.isSafeInteger(data.revision)||data.revision<0||data.revision>=2147483647)fail(400,'invalid_input');
+   if(action==='save'){
+    if(data.replaces!==null)uuid(data.replaces);
+    const input=data.contents;keys(input,['scope','terms','validity_days','items']);
+    for(const field of ['scope','terms'])if(typeof input[field]!=='string'||input[field].length>2500||!input[field].trim()||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input[field]))fail(400,'invalid_input');
+    if(!Number.isSafeInteger(input.validity_days)||input.validity_days<1||input.validity_days>90||
+       !Array.isArray(input.items)||input.items.length<1||input.items.length>20)fail(400,'invalid_input');
+    for(const item of input.items){
+     keys(item,['id','unit_cents','discount_cents']);uuid(item.id);
+     if(![item.unit_cents,item.discount_cents].every(value=>Number.isSafeInteger(value)&&value>=0&&value<=100000000))fail(400,'invalid_input');
+    }
+   }
+   return reply(200,await repo.rpc('netbud_owner_proposal',{p_actor:identity.id,p_action:action,p_data:data}));
+  }
+ }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
   const query=Object.fromEntries(u.searchParams);keys(query,['kind','from','to','page']);

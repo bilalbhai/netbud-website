@@ -45,7 +45,7 @@ export function nextStep(orders,now=Date.now()){
  const active=orders.filter(o=>!['completed','rejected','cancelled'].includes(o.status));
  const preview=active.find(o=>['homepage_preview_ready','awaiting_customer_feedback'].includes(o.homepage_preview?.stage)&&safeLink(o.homepage_preview.preview_url));
  if(preview)return {order:preview,kind:'preview',title:'Your homepage preview is ready.',copy:'Take a look at your personalised design and share your feedback.',cta:'Review your preview',url:safeLink(preview.homepage_preview.preview_url)};
- const quoted=active.find(o=>(o.quotes||[]).some(q=>!q.accepted&&Date.parse(q.expires_at)>now));
+ const quoted=active.find(o=>(o.quotes||[]).some(q=>!q.accepted&&q.status!=='rejected'&&Date.parse(q.expires_at)>now));
  if(quoted)return {order:quoted,kind:'quote',title:'A quote is ready for your review.',copy:'Review the scope and agreed amount before you decide.',cta:'Review quote',section:'payments'};
  const payable=active.find(o=>o.payment_summary?.outstanding_cents>0&&o.payment_summary.state!=='quote_pending'&&['received','accepted'].includes(o.status));
  if(payable)return {order:payable,kind:'payment',title:'Your order has an outstanding balance.',copy:'Review the recorded balance and available payment options.',cta:'View balance',section:'payments'};
@@ -82,7 +82,30 @@ export function renderDashboard(orders,options){
  for(const o of projects){const card=orderCard($('projects'),o,options);const url=safeLink(o.homepage_preview?.preview_url);if(url){const a=el('a','Open your homepage preview ↗',card,'button-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';}}
  if(!orders.length)empty($('quotes-payments'),'You’re all up to date.','Quotes and balances will appear here when an order is placed.');
  for(const o of orders){const box=el('article',undefined,$('quotes-payments'),'panel');el('h2',orderTitle(o.reference),box,'order-reference');const p=o.payment_summary;if(p){badge(box,p.state);el('p','Recorded order total '+money(o.total_cents)+' · Outstanding '+money(p.outstanding_cents),box);}else el('p','No payment status has been recorded.',box);
-  for(const q of o.quotes||[]){const quote=el('section',undefined,box,'quote-card');el('h3','Quote · '+money(q.total_cents),quote);el('p',q.scope,quote);el('p',q.accepted?'Accepted':'Valid until '+date(q.expires_at),quote);if(!q.accepted&&Date.parse(q.expires_at)>Date.now())action(quote,'Accept this quote',()=>options.work(async()=>{await options.api('accept-quote',{version_id:q.id});await options.reload();}));}
+  for(const q of o.quotes||[]){
+   const quote=el('section',undefined,box,'quote-card');
+   el('h3',(q.proposal?'Quotation '+q.version:'Quote')+' · '+money(q.total_cents),quote);
+   el('p',q.scope,quote);
+   if(q.proposal){
+    const rows=el('ul',undefined,quote);
+    for(const item of q.items||[]){
+     el('li',item.quantity+' × '+item.name+' · '+money(item.amount_cents)+(item.credit_cents?' · Includes '+money(item.credit_cents)+' homepage preview credit':''),rows);
+    }
+    const terms=el('details',undefined,quote);el('summary','Terms',terms);el('p',q.terms,terms);
+   }
+   const current=!q.accepted&&q.status!=='rejected'&&Date.parse(q.expires_at)>Date.now();
+   el('p',q.accepted?'Accepted':q.status==='rejected'?'Declined':current?'Valid until '+date(q.expires_at):'Expired',quote);
+   if(current){
+    action(quote,'Accept this quote',()=>options.work(async()=>{
+     if(q.proposal&&!window.confirm('Accept this quotation and its terms for '+money(q.total_cents)+'?'))return;
+     await options.api('accept-quote',{version_id:q.id});await options.reload();
+    }));
+    if(q.proposal)action(quote,'Decline quotation',()=>options.work(async()=>{
+     if(!window.confirm('Decline this quotation?'))return;
+     await options.api('reject-quote',{version_id:q.id});await options.reload();
+    }));
+   }
+  }
   if(options.config.paymentsEnabled&&p?.outstanding_cents>0&&p.state!=='quote_pending'&&['received','accepted'].includes(o.status)&&window.NetBudCustomerPayments)action(box,'Pay outstanding balance securely',()=>options.work(()=>window.NetBudCustomerPayments.start(o.id,o.reference)));
  }
  const artwork=orders.filter(o=>o.items?.some(i=>i.artwork_status&&i.artwork_status!=='not_required'));if(!artwork.length)empty($('artwork-files'),'No artwork needed right now.','Artwork requirements and approval status will appear with relevant orders.',null);

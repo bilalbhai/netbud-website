@@ -24,12 +24,18 @@ const testImage=await readFile(path.join(root,draft.image));
 const main={...draft,id:1001,display:draft};
 const option={...main,id:1002,name:'Synthetic larger option',slug:'synthetic-larger-option',variant_of:1001,price_cents:8100};
 option.display={...draft,name:option.name,slug:option.slug,variant_of:1001,price_cents:8100};
+const quoteOrder={id:'a0000000-0000-4000-8000-000000000012',reference:'620221412',name:'Example Buyer',status:'received',total:0,received:0,
+ date:'2026-12-01T11:00:00Z',delivery:'none',
+ items:[{id:'a0000000-0000-4000-8000-000000000013',name:'Website design',qty:1,quantity:1,quote:'awaiting_quote'},
+  {id:'a0000000-0000-4000-8000-000000000014',name:'Website content',qty:2,quantity:2,quote:'awaiting_quote'}]};
 try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
   let ownerRows=[],published=false;
   let discountRules=[];
   let manualDrafts=[];
+  let proposals=[];
+  let customerDecision=null;
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -49,7 +55,34 @@ try{
    }
    if(url.pathname==='/api/admin/reporting')return route.fulfill({json:{counts:{review:1},rows:[{record_id:crypto.randomUUID(),section:'orders',reason:'review',reference:'620221412',changed_at:'2026-12-01T11:00:00Z'}]}});
    if(url.pathname==='/api/admin/overview')return route.fulfill({json:{new_orders:1}});
-   if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:[]}});
+   if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'?[quoteOrder]:[]}});
+   if(url.pathname==='/api/admin/order')return route.fulfill({json:quoteOrder});
+   if(url.pathname==='/api/admin/quote-proposals'){
+    if(route.request().method()==='GET')return route.fulfill({json:proposals});
+    const {action,data}=route.request().postDataJSON();
+    if(action==='save'){
+     assert.equal(data.contents.items.length,2);
+     proposals=[{...data,version:1,revision:1,status:'draft',published_total_cents:null}];
+    }else{
+     assert.equal(action,'publish');
+     proposals[0]={...proposals[0],status:'sent',published_total_cents:24000,expires_at:'2099-12-04T00:00:00Z'};
+    }
+    return route.fulfill({json:proposals[0]});
+   }
+   if(url.pathname==='/api/customer/config')return route.fulfill({json:{orderingEnabled:true,paymentsEnabled:false}});
+   if(url.pathname==='/api/customer/session')return route.fulfill({json:{email:'client@example.test',profile:{first_name:'Example',last_name:'Buyer',phone:'0491570156',complete:true}}});
+   if(url.pathname==='/api/customer/orders'){
+    const records=proposals.map(p=>({id:p.id,version:p.version,scope:p.contents.scope,terms:p.contents.terms,
+     expires_at:p.expires_at,proposal:true,total_cents:p.published_total_cents,status:customerDecision||p.status,
+     accepted:customerDecision==='accepted',items:[{name:quoteOrder.items[0].name,quantity:1,amount_cents:10000,credit_cents:0},
+      {name:quoteOrder.items[1].name,quantity:2,amount_cents:14000,credit_cents:0}]}));
+    return route.fulfill({json:{orders:[{...quoteOrder,created_at:quoteOrder.date,total_cents:0,quotes:records}]}});
+   }
+   if(['/api/customer/accept-quote','/api/customer/reject-quote'].includes(url.pathname)){
+    assert.equal(route.request().postDataJSON().version_id,proposals[0].id);
+    customerDecision=url.pathname.endsWith('reject-quote')?'rejected':'accepted';
+    return route.fulfill({json:{status:customerDecision,accepted:customerDecision==='accepted'}});
+   }
    if(url.pathname==='/api/admin/business-settings'){
     if(route.request().method()==='POST'){
      const input=route.request().postDataJSON();
@@ -180,6 +213,34 @@ try{
    if(width<821)await page.locator('#owner-menu').click();
    await page.locator('#overview-tab').click();
    await page.getByRole('heading',{name:'Orders awaiting acceptance · 1',exact:true}).waitFor();
+  }
+  if(process.env.NETBUD_VERIFY_QUOTES==='true'){
+   await page.goto(origin+'/admin/?quote-test#orders');
+   await page.getByRole('button',{name:'Open '+quoteOrder.reference,exact:true}).click();
+   await page.locator('#detail summary').getByText('Quotations',{exact:true}).click({timeout:5000}).catch(async error=>{
+    throw Error((await page.locator('#feedback').innerText())+' · '+errors.join(', '),{cause:error});
+   });
+   await page.getByRole('button',{name:'New quotation',exact:true}).click();
+   await page.getByLabel('Scope of work',{exact:true}).fill('Prepare website copy and design.');
+   await page.getByLabel('Terms',{exact:true}).fill('One round of edits is included.');
+   await page.getByLabel('Price per unit (AUD)',{exact:true}).nth(0).fill('100');
+   await page.getByLabel('Price per unit (AUD)',{exact:true}).nth(1).fill('75');
+   await page.getByLabel('Line discount (AUD)',{exact:true}).nth(1).fill('10');
+   await page.getByRole('button',{name:'Preview quotation',exact:true}).click();
+   await page.getByText('Subtotal before any eligible homepage preview credit: $240.00',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Save quotation draft',exact:true}).click();
+   await page.getByText('Quotation draft saved.',{exact:true}).waitFor();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Send saved quotation',exact:true}).click();
+   await page.getByText('Quotation published. Customer notification queued.',{exact:true}).waitFor();
+   await page.goto(origin+'/account/#payments');
+   await page.getByRole('heading',{name:'Quotation 1 · $240.00',exact:true}).waitFor();
+   await page.getByText('Terms',{exact:true}).click();
+   await page.getByText('One round of edits is included.',{exact:true}).waitFor();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:width===375?'Decline quotation':'Accept this quote',exact:true}).click();
+   await page.locator('.quote-card').getByText(width===375?'Declined':'Accepted',{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
   await page.goto(origin+'/shop/');
   if(process.env.NETBUD_VERIFY_BUSINESS==='true')await page.locator('.site-footer').getByText('Saturday by appointment',{exact:true}).waitFor();
