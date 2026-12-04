@@ -81,6 +81,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(()=>!document.querySelector('.brand-arrival')&&!document.documentElement.classList.contains('brand-boot'));
     if(pacing&&!touch){
+      const reject=page.getByRole('button',{name:'Reject cookies',exact:true});
+      if(await reject.isVisible())await reject.click();
       const ranges=await page.locator(selector).evaluate(hero=>{
         const stage=hero.querySelector('.cinematic-stage');
         const top=hero.getBoundingClientRect().top+scrollY;
@@ -153,6 +155,8 @@ try {
       assert.equal(await hero.getByRole('link',{name:/Get My Homepage Preview/}).getAttribute('href'),'/homepage-preview/');
       assert.equal(await hero.getByRole('link',{name:/Explore Our Services/}).getAttribute('href'),'/services/');
       if(width===390){
+        const reject=page.getByRole('button',{name:'Reject cookies',exact:true});
+        if(await reject.isVisible())await reject.click();
         await page.screenshot({path:path.join(output,'mobile-static-hero.png'),animations:'disabled'});
         await page.setViewportSize({width:844,height:390});
         await page.evaluate(()=>scrollTo({top:400,behavior:'instant'}));
