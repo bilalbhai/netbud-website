@@ -29,7 +29,7 @@ export function validateAdmin(action,value){
  return value;
 }
 export function csv(rows,emptyColumns){const cell=v=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const columns=rows.length?Object.keys(rows[0]):emptyColumns||['id','created_at_sydney','customer_name','email','phone','effective_total','received','outstanding','status'];return [columns.map(cell).join(','),...rows.map(row=>columns.map(k=>cell(row[k])).join(','))].join('\r\n');}
-export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false,media=null}){
+export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false,media=null,removeSignin=null}){
  return async({request,body,reply})=>{
  const u=new URL(request.url),path=u.pathname;
  if(localSession&&path.startsWith('/api/admin/session/')){if(!await repo.rpc('netbud_rate',{p_key:'admin-session:'+await digest(request.headers.get('user-agent')||'local'),p_max:20,p_seconds:600}))fail(429,'rate_limited');return localSession.route({request,body,reply});}
@@ -331,6 +331,26 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
     if(value.data.name)text(value.data.name,1,120);
    }
    return reply(200,await repo.rpc('netbud_owner_staff',{p_actor:identity.id,p_action:value.action,p_data:value.data}));
+  }
+ }
+ if(path==='/api/admin/staff-sign-in'&&removeSignin){
+  const step=(id,action)=>repo.rpc('netbud_staff_signin_removal',{p_actor:identity.id,p_target:id,p_action:action});
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['id']);
+   return reply(200,await step(uuid(query.id),'status'));
+  }
+  if(request.method==='POST'){
+   const value=await body();keys(value,['id','confirm']);uuid(value.id);
+   if(value.confirm!=='DELETE SIGN-IN')fail(400,'invalid_input');
+   const status=await step(value.id,'start');
+   if(!status.authorised)return reply(200,status);
+   let providerError;
+   try{await removeSignin(value.id);}
+   catch(error){providerError=error;}
+   const verified=await step(value.id,'verify');
+   if(verified.removed)return reply(200,verified);
+   if(providerError)throw providerError;
+   fail(503,'staff_removal_unconfirmed');
   }
  }
  if(path==='/api/admin/tracking-correction'&&request.method==='POST'){

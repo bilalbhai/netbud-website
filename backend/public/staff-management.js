@@ -166,6 +166,37 @@ export async function showStaffManagement({container,api,date}) {
       };
     });
   }
+  function archivedSignin(details,record){
+    const panel=add(details,'details');
+    add(panel,'summary','Archived staff sign-in');
+    const result=add(panel,'p',null,{role:'status'});
+    const remove=add(panel,'button','Permanently delete staff sign-in',{type:'button',hidden:true});
+    const query='staff-sign-in?'+new URLSearchParams({id:record.user_id});
+    const messages={
+      missing_identity:'The archived staff sign-in is already unavailable.',
+      customer_identity_retained:'This sign-in is linked to a customer account or order. Keep the archived staff record.',
+      storage_owner_retained:'This sign-in is linked to stored files. Review file ownership before removing it.',
+      verification_pending:'Removal is being checked. Reopen this panel to refresh the result.',
+      archive_staff_first:'Archive the staff record first.'
+    };
+    function render(state){
+      remove.hidden=!state.eligible;
+      result.textContent=state.removed?'The staff sign-in has been removed.':
+        state.eligible?'Removing this sign-in is permanent. NetBud order and audit history will be retained.':
+        messages[state.reason]||'This sign-in is unavailable for removal.';
+    }
+    panel.addEventListener('toggle',()=>{
+      if(panel.open)run(async()=>render(await api(query)));
+    });
+    remove.onclick=()=>{
+      if(!window.confirm('Permanently delete this archived staff sign-in? NetBud order and audit history will be retained.'))return;
+      run(async()=>{
+        remove.disabled=true;
+        try{render(await api('staff-sign-in',{id:record.user_id,confirm:'DELETE SIGN-IN'}));}
+        finally{remove.disabled=false;}
+      });
+    };
+  }
   function member(record) {
     const details=add(list,'details',null,{className:'panel'});
     const heading=record.display_name||record.email||'Unnamed staff member';
@@ -194,6 +225,7 @@ export async function showStaffManagement({container,api,date}) {
       add(controls,'button','Remove staff access',{type:'button'}).onclick=
         ()=>act('remove',{id:record.user_id},'Permanently remove NetBud staff access for '+heading+'? Their business history will be retained.');
     }
+    if(record.role!=='owner'&&record.removed_at)archivedSignin(details,record);
     const activity=add(details,'div');
     add(details,'button','View recent activity',{type:'button'}).onclick=()=>run(async()=>{
       const data=await api('staff-management?'+new URLSearchParams({id:record.user_id}));

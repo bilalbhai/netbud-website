@@ -46,6 +46,8 @@ try{
   const website={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,items:'Website design',stage:null,revision:0};
   const artwork={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,product:'NFC card',artwork_status:'awaiting',
    item_id:'a0000000-0000-4000-8000-000000000022'};
+  const archivedStaff={user_id:'a0000000-0000-4000-8000-000000000023',display_name:'Example archived staff',email:'archived@example.test',
+   role:'support',active:false,removed_at:quoteOrder.date};
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -55,6 +57,12 @@ try{
    if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:(ready)=>ready(),logout:async()=>{}};'});
    if(url.pathname==='/api/admin/session')return route.fulfill({json:{role:'owner',email:'owner@example.test'}});
    if(url.pathname==='/api/admin/staff')return route.fulfill({json:[]});
+   if(url.pathname==='/api/admin/staff-management')return route.fulfill({json:{rows:[archivedStaff]}});
+   if(url.pathname==='/api/admin/staff-sign-in'){
+    if(route.request().method()==='GET')return route.fulfill({json:{eligible:true}});
+    assert.deepEqual(route.request().postDataJSON(),{id:archivedStaff.user_id,confirm:'DELETE SIGN-IN'});
+    return route.fulfill({json:{removed:true}});
+   }
    if(url.pathname==='/api/admin/reporting'&&url.searchParams.get('view')==='analytics'){
     const from=url.searchParams.get('from');
     const data={sales:{orders:2,completed:1,booked_cents:14200,average_cents:7100,outstanding_cents:2000},
@@ -350,6 +358,16 @@ try{
    await page.getByRole('button',{name:'Save feedback',exact:true}).click();
    await page.getByText(/Synthetic project feedback\.$/).waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  if(process.env.NETBUD_VERIFY_ARCHIVED_STAFF==='true'){
+   await page.goto(origin+'/admin/?archive-test#staff');
+   await page.getByText('Example archived staff · Customer Support · Removed',{exact:true}).click();
+   await page.getByText('Archived staff sign-in',{exact:true}).click();
+   const remove=page.getByRole('button',{name:'Permanently delete staff sign-in',exact:true});
+   page.once('dialog',dialog=>dialog.dismiss());await remove.click();
+   assert.equal(await page.getByText('The staff sign-in has been removed.',{exact:true}).count(),0);
+   page.once('dialog',dialog=>dialog.accept());await remove.click();
+   await page.getByText('The staff sign-in has been removed.',{exact:true}).waitFor();
   }
   await page.goto(origin+'/shop/');
   if(process.env.NETBUD_VERIFY_BUSINESS==='true')await page.locator('.site-footer').getByText('Saturday by appointment',{exact:true}).waitFor();

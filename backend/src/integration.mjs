@@ -11,6 +11,7 @@ import {runtime,operationsRuntime} from './environment.mjs';
 import {createCustomerAuth} from './customer-auth.mjs';
 import {createLiveStripe} from './stripe-live.mjs';
 import {catalogueMedia} from './catalogue-media.mjs';
+import {staffSigninRemoval} from './staff-signin-removal.mjs';
 const unavailable=()=>Response.json({error:'staging_disabled'},{status:503,headers:{'Cache-Control':'no-store'}});
 function publishable(value){if(typeof value!=='string')return false;if(value.startsWith('sb_publishable_'))return true;try{return JSON.parse(atob(value.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).role==='anon';}catch{return false;}}
 export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}={}){
@@ -26,7 +27,8 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  const tracking=guests&&testOnly?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
  const guard=guests?(botGuard||createTurnstile({repo,secret:env.TURNSTILE_SECRET_KEY,hostname:origin.hostname,fetcher})):null;
  const media=!testOnly?catalogueMedia(env,fetcher):null;
- const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin,livePayments:!testOnly&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true',media}):null;
+ const removeSignin=!testOnly&&adminEnabled?staffSigninRemoval(env,fetcher):null;
+ const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin,livePayments:!testOnly&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true',media,removeSignin}):null;
  const customerAuth=!testOnly?createCustomerAuth({env,repo,fetcher}):null;
  const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth,media});
  const stripe=testOnly?createStripe({env,repo,authenticate:staff,fetcher}):createLiveStripe({env,repo,customerAuth,fetcher});
