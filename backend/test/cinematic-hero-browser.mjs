@@ -245,7 +245,7 @@ try {
   try {
     const { page } = await openHero(delayedContext);
     const aheadLoaded = page.waitForResponse(response =>
-      new URL(response.url()).pathname.endsWith('/desktop/frame_0102.webp') && response.ok());
+      new URL(response.url()).pathname.endsWith('/desktop/frame_0124.webp') && response.ok());
     await move(page, 99 / 299);
     await aheadLoaded;
     await page.waitForFunction(() =>
@@ -257,7 +257,7 @@ try {
     await page.waitForFunction(() =>
       document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '100');
     await scroll(page, .25);
-    console.log('Delayed target passed without a future-frame flash');
+    console.log('A 24-frame lookahead completed without a future-frame flash');
   } finally {
     release();
     await delayedContext.close();
