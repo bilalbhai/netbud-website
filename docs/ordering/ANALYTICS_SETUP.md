@@ -10,6 +10,7 @@
 - Owner-confirmed GA4 Measurement ID: **G-4L3JN7WC5M**, recorded in `js/config.js`. Configure this exact ID in the Google tag and GA4 event tags inside **GTM-N9B3W4F5** before activation.
 - The production release sets `analyticsEnabled` and `analyticsContainerReviewed` to **true**. The consent, origin and public-route checks still apply before any Google request.
 - Automated tests substitute an isolated Measurement ID and intercept Google traffic. Public tag settings and real event delivery are verified separately.
+- Production activation shipped as Pages deployment `cb586b06` (marketing `978089c`, application `80ef652`). All 15 analytics unit tests and 68 mocked browser assertions passed at 375, 430, 768, 1024 and 1440 px. The live homepage had no GTM script before consent and loaded `GTM-N9B3W4F5` after opt-in. GA4 Realtime showed NetBud page activity. The approved Measurement ID belongs to the sole NetBud web stream under the property currently labelled **Local and Interstate Removals**. The stream has Enhanced Measurement disabled.
 - GTM is the only Google script loader. The previous standalone `gtag.js` loader was removed. Consent commands use the data layer; they do not install a second library.
 - No new hosting/provider or monthly subscription is introduced by this addendum. Existing backend hosting decisions are unchanged.
 
