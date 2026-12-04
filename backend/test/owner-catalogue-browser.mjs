@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
+const root=path.resolve(process.env.NETBUD_ADMIN_BUILD);
+const mime={'.js':'application/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml'};
+const server=http.createServer(async(req,res)=>{
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ const file=path.resolve(root,'.'+pathname+(pathname.endsWith('/')?'index.html':''));
+ if(!file.startsWith(root+path.sep))return res.writeHead(404).end();
+ try{
+  const body=await readFile(file);
+  res.setHeader('Content-Type',mime[path.extname(file)]||'text/html');res.end(body);
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const draft={name:'Synthetic premium service',slug:'synthetic-premium-service',category:'Synthetic category',description:'A real listing layout with fictional content.',price_cents:5600,physical:false,sale_mode:'fixed',image:'images/demo-care.webp',variant_of:null};
+const assetPath='/api/shop-images/10000000-0000-4000-8000-000000000001';
+const testImage=await readFile(path.join(root,draft.image));
+const main={...draft,id:1001,display:draft};
+const option={...main,id:1002,name:'Synthetic larger option',slug:'synthetic-larger-option',variant_of:1001,price_cents:8100};
+option.display={...draft,name:option.name,slug:option.slug,variant_of:1001,price_cents:8100};
+try{
+ for(const width of [375,768,1440]){
+  const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
+  let ownerRows=[],published=false;
+  const errors=[];
+  await context.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!==origin)return route.abort();
+   if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:(ready)=>ready(),logout:async()=>{}};'});
+   if(url.pathname==='/api/admin/session')return route.fulfill({json:{role:'owner',email:'owner@example.test'}});
+   if(url.pathname==='/api/admin/staff')return route.fulfill({json:[]});
+   if(url.pathname==='/api/admin/catalogue-image'){
+    if(route.request().method()==='GET')return route.fulfill({contentType:'image/webp',body:testImage});
+    assert.equal(route.request().headers()['content-type'],'image/webp');
+    return route.fulfill({json:{path:assetPath}});
+   }
+   if(url.pathname==='/api/admin/catalogue'){
+    if(route.request().method()==='GET')return route.fulfill({json:ownerRows});
+    const {action,data}=route.request().postDataJSON();
+    if(action==='create'){
+     assert.equal(data.product.description,draft.description);
+     assert.equal(data.product.image,assetPath);
+     ownerRows=[{...data.product,id:1001,state:'draft',revision:1,draft:data.product}];
+     return route.fulfill({json:{id:1001,revision:1,state:'draft'}});
+    }
+    assert.equal(action,'publish');assert.equal(data.revision,1);
+    ownerRows=[{...ownerRows[0],draft:null,published:ownerRows[0].draft,state:'published',revision:2}];
+    published=true;return route.fulfill({json:{id:1001,revision:2,state:'published'}});
+   }
+   if(url.pathname==='/api/shop-catalogue')return route.fulfill({json:published?[{id:5,available:false},main,option]:[]});
+   if(url.pathname==='/api/ordering/catalogue')return route.fulfill({json:[main,option]});
+   if(url.pathname==='/api/ordering/estimate'){
+    const {items,delivery}=route.request().postDataJSON();
+    assert.equal(delivery,'none');assert.deepEqual(items,[{product_id:1002,quantity:1}]);
+    return route.fulfill({json:{items:[{name:option.name,quantity:1,amount_cents:8100,quote_required:false}],shipping_cents:0,total_cents:8100}});
+   }
+   if(url.pathname==='/api/config')return route.fulfill({json:{}});
+   if(url.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'authentication_required'}});
+   return route.continue();
+  });
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/admin/#catalogue');
+  await page.getByRole('button',{name:'Add product or service'}).click();
+  await page.getByLabel('Name',{exact:true}).fill(draft.name);
+  await page.getByLabel('Category',{exact:true}).fill(draft.category);
+  await page.getByLabel('Price in AUD').fill('56.00');
+  await page.getByLabel('Description',{exact:true}).fill(draft.description);
+  await page.getByLabel('Product image',{exact:true}).setInputFiles({name:'catalogue-test.webp',mimeType:'image/webp',buffer:testImage});
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  await page.getByRole('heading',{name:draft.name,level:3}).waitFor();
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await page.getByText('Draft saved.',{exact:true}).waitFor();
+  assert.equal(published,false);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Publish',exact:true}).click();
+  await page.getByText('Product is published.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await page.goto(origin+'/shop/');
+  const card=page.locator('[data-product-id="1001"]');
+  await card.getByRole('link',{name:'Choose options'}).click();
+  await page.getByRole('heading',{name:draft.name,exact:true}).waitFor();
+  assert.equal(await page.locator('[data-product-id="1002"]').count(),0);
+  await page.getByLabel('Product option',{exact:true}).selectOption('/product/?id=1002');
+  await page.getByRole('heading',{name:option.name,exact:true}).waitFor();
+  await page.getByRole('link',{name:'Add to Cart',exact:true}).click();
+  await page.getByText(option.name,{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('netbud-quote-basket-v1'))),[{id:1002,quantity:1}]);
+  assert.equal(await page.locator('#delivery-section').isVisible(),false);
+  await page.evaluate(()=>localStorage.setItem('netbud-quote-basket-v1',JSON.stringify([{id:1002,quantity:1},{id:5,quantity:1}])));
+  await page.reload();
+  await page.getByText(option.name,{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('netbud-quote-basket-v1'))),[{id:1002,quantity:1}]);
+  assert.deepEqual(errors,[]);
+  await context.close();
+  console.log('Verified catalogue and basket at '+width+' px.');
+ }
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

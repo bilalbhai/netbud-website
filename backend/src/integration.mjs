@@ -10,6 +10,7 @@ import {createStripe} from './stripe.mjs';
 import {runtime,operationsRuntime} from './environment.mjs';
 import {createCustomerAuth} from './customer-auth.mjs';
 import {createLiveStripe} from './stripe-live.mjs';
+import {catalogueMedia} from './catalogue-media.mjs';
 const unavailable=()=>Response.json({error:'staging_disabled'},{status:503,headers:{'Cache-Control':'no-store'}});
 function publishable(value){if(typeof value!=='string')return false;if(value.startsWith('sb_publishable_'))return true;try{return JSON.parse(atob(value.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).role==='anon';}catch{return false;}}
 export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}={}){
@@ -24,9 +25,10 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
  if(guests&&(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||env.TURNSTILE_HOSTNAME!==origin.hostname||(testOnly&&(!env.OTP_TRANSPORT_KEY_HEX||!env.OTP_HMAC_SECRET))))return unavailable;
  const tracking=guests&&testOnly?createTracking({repo,origin:origin.origin,secret:env.OTP_HMAC_SECRET,stagingOnly:testOnly,allowEmail,delivery:new DurableOtpDelivery(repo,env.OTP_TRANSPORT_KEY_HEX,allowEmail)}):null;
  const guard=guests?(botGuard||createTurnstile({repo,secret:env.TURNSTILE_SECRET_KEY,hostname:origin.hostname,fetcher})):null;
- const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin,livePayments:!testOnly&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'}):null;
+ const media=!testOnly?catalogueMedia(env,fetcher):null;
+ const admin=adminEnabled?createAdmin({repo,authenticate:staff,origin:origin.origin,livePayments:!testOnly&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true',media}):null;
  const customerAuth=!testOnly?createCustomerAuth({env,repo,fetcher}):null;
- const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth});
+ const api=createApi({repo,authenticate:staff,origin:origin.origin,rateSecret:env.RATE_LIMIT_HMAC_SECRET,enabled:true,admin,tracking,botGuard:guard,allowEmail,testOnly,customerAuth,media});
  const stripe=testOnly?createStripe({env,repo,authenticate:staff,fetcher}):createLiveStripe({env,repo,customerAuth,fetcher});
  return async(request,network)=>{
   const url=new URL(request.url);if(url.origin!==origin.origin)return new Response(null,{status:404});
@@ -42,7 +44,7 @@ export function createIntegration(env,{repo,authenticate,botGuard,fetcher=fetch}
    return Response.json({supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,turnstileSiteKey:env.TURNSTILE_SITE_KEY||null,guests,paymentsEnabled:!testOnly&&guests&&env.STRIPE_LIVE_APPROVED==='true'&&env.STRIPE_LIVE_SCHEMA_VERIFIED==='true'&&env.PAYMENTS_MODE==='live'},{headers:{'Cache-Control':'no-store'}});
   }
   if(url.pathname.startsWith('/api/admin/session/'))return new Response(null,{status:404});
-  if(url.pathname.startsWith('/api/admin/'))return api(request,network);
+  if(url.pathname.startsWith('/api/admin/')||(!testOnly&&url.pathname.startsWith('/api/shop-')))return api(request,network);
   if(guests&&url.pathname.startsWith('/api/ordering/')){url.pathname=url.pathname.replace('/api/ordering/','/api/test/');return api(new Request(url,request),network);}
   return new Response(null,{status:404});
  };

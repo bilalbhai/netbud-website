@@ -28,7 +28,7 @@ export function validateAdmin(action,value){
  return value;
 }
 export function csv(rows,emptyColumns){const cell=v=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const columns=rows.length?Object.keys(rows[0]):emptyColumns||['id','created_at_sydney','customer_name','email','phone','effective_total','received','outstanding','status'];return [columns.map(cell).join(','),...rows.map(row=>columns.map(k=>cell(row[k])).join(','))].join('\r\n');}
-export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false}){
+export function createAdmin({repo,authenticate,origin,localSession=null,livePayments=false,media=null}){
  return async({request,body,reply})=>{
  const u=new URL(request.url),path=u.pathname;
  if(localSession&&path.startsWith('/api/admin/session/')){if(!await repo.rpc('netbud_rate',{p_key:'admin-session:'+await digest(request.headers.get('user-agent')||'local'),p_max:20,p_seconds:600}))fail(429,'rate_limited');return localSession.route({request,body,reply});}
@@ -37,6 +37,36 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
  if(request.headers.get('origin')!==origin)fail(403,'origin_denied');
  if(localSession)await localSession.csrf(request);
  if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
+ }
+ if(path==='/api/admin/catalogue'&&media){
+  if(request.method==='GET')return reply(200,await repo.rpc('netbud_owner_catalogue',{p_actor:identity.id,p_action:'list'}));
+  if(request.method==='POST'){
+   const value=await body();keys(value,['action','data']);
+   const {action,data}=value;
+   if(!['create','save','publish','disable','archive'].includes(action))fail(400,'invalid_input');
+   const validInt=(v,min=1)=>Number.isSafeInteger(v)&&v>=min&&v<2147483647;
+   if(action==='create'){keys(data,['key','product']);uuid(data.key);}
+   else{
+    keys(data,action==='save'?['id','revision','product']:['id','revision']);
+    if(!validInt(data.id)||!validInt(data.revision,0))fail(400,'invalid_input');
+   }
+   if(action==='create'||action==='save'){
+    const p=data.product;keys(p,['name','slug','description','category','price_cents','physical','sale_mode','image','variant_of']);
+    text(p.name,1,120);text(p.slug,1,80);text(p.category,1,60);
+    if(typeof p.description!=='string'||p.description.length>2000||typeof p.image!=='string'||p.image.length>160||
+      !validInt(p.price_cents,0)||typeof p.physical!=='boolean'||!['fixed','quote','hybrid'].includes(p.sale_mode)||
+      !(p.variant_of===null||validInt(p.variant_of)))fail(400,'invalid_input');
+   }
+   return reply(action==='create'?201:200,await repo.rpc('netbud_owner_catalogue',{p_actor:identity.id,p_action:action,p_data:data}));
+  }
+ }
+ if(path==='/api/admin/catalogue-image'&&media){
+  if(await repo.rpc('netbud_staff',{p_actor:identity.id})!=='owner')fail(403,'access_denied');
+  if(request.method==='GET')return media.download(uuid(u.searchParams.get('id')));
+  if(request.method==='POST'){
+   if(!await repo.rpc('netbud_rate',{p_key:'catalogue-images:'+identity.id,p_max:15,p_seconds:3600}))fail(429,'rate_limited');
+   return reply(201,await media.upload(request));
+  }
  }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');

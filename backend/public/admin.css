@@ -84,6 +84,15 @@ main{padding-top:28px}h1{font-size:clamp(30px,3.3vw,48px)}.owner-orders{min-widt
 .template-editor { max-width: 820px; padding: 18px; }
 .template-editor .order-shortcuts { margin-top: 14px; }
 .template-editor button[aria-pressed=true] { background: #345342; color: #fff; }
+.catalogue-edit { max-width: 820px; margin: 16px 0; }
+.catalogue-edit-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 16px; }
+.catalogue-edit label, .catalogue-edit textarea { display: block; width: 100%; }
+.catalogue-edit input, .catalogue-edit select, .catalogue-edit textarea { min-width: 0; max-width: 100%; }
+.catalogue-admin-list { display: grid; gap: 8px; margin: 16px 0; }
+.catalogue-admin-list strong { overflow-wrap: anywhere; }
+.catalogue-product-preview { background:#faf9f6; border:1px solid #dddcd6; border-radius:12px; padding:16px; margin:12px 0; }
+.catalogue-product-preview img { max-width:100%; object-fit:contain; object-position:left center; }
+@media (max-width: 620px) { .catalogue-edit-grid { grid-template-columns: 1fr; } }
 .template-preview { background: #faf9f6; border: 1px solid #c2c8be; border-radius: 9px; padding: 18px; max-width: 700px; overflow-wrap: anywhere; }
 .template-preview-mobile { max-width: 340px; }
 .template-preview-text { white-space: pre-wrap; margin-top: 12px; }

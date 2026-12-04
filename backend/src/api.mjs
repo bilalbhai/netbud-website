@@ -1,6 +1,6 @@
 import {ApiError,fail,keys,uuid,validateOrder,digest,networkKey} from './core.mjs';
 // Fetch-compatible core for a future Pages Function. No production route is installed in Phase B.
-export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,customerAuth=null,log=()=>{}}) {
+export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,customerAuth=null,media=null,log=()=>{}}) {
   return async function handle(request,networkIdentity) {
     const requestId=crypto.randomUUID();
     const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Request-ID':requestId,'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
@@ -25,6 +25,15 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
       if(botAction&&botGuard)await botGuard(request.headers.get('x-turnstile-token'),botAction);
       if(path.startsWith('/api/admin/')&&admin)return await admin({request,body,reply});
       if(path.startsWith('/api/test/tracking/')&&tracking)return await tracking({request,body,network:networkIdentity,reply});
+      if(media&&request.method==='GET'){
+        if(path==='/api/shop-catalogue')return reply(200,await repo.rpc('netbud_catalogue_display'));
+        const image=/^\/api\/shop-images\/([^/]+)$/.exec(path);
+        if(image){
+          const id=uuid(image[1]);
+          if(!await repo.rpc('netbud_catalogue_image',{p_name:id}))fail(404,'not_found');
+          return await media.download(id,true);
+        }
+      }
       if(path==='/api/test/catalogue'&&request.method==='GET')return reply(200,await repo.rpc('netbud_catalogue'));
       if(path==='/api/test/estimate'&&request.method==='POST'){
         const data=await body();keys(data,['items','delivery']);
