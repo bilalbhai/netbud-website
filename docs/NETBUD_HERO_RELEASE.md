@@ -11,7 +11,7 @@ The existing [NetBud homepage](https://www.netbud.com.au/) serves the original 3
 
 The homepage prioritises the opening poster. The initial frame queue requests two nearby frames, then selects exact and nearby frames from the measured scroll position. It allows three active requests, closes evicted image bitmaps and preserves the last drawable frame if an image is late or unavailable. Cache limits are seven desktop bitmaps (about 55 MiB) and ten mobile bitmaps (about 13 MiB), excluding in-flight decoding, canvas and browser overhead. Canvas output caps pixel density at 2× and stays within the chosen asset resolution.
 
-The desktop scroll area occupies 250% of the small viewport height and the mobile area 175%. The stage uses native sticky positioning. Reduced motion displays the final artwork statically. Unsupported browsers, JavaScript failures and supported data-saving or 2G signals retain the lightweight static experience. The existing logo intro can still play once per browser session.
+The stage uses native sticky positioning. The pacing update triples the original effective scroll distance after accounting for the measured sticky stage and header. The Skip animation link focuses the homepage services section. Reduced motion displays the final artwork statically. Unsupported browsers, JavaScript failures and supported data-saving or 2G signals retain the lightweight static experience. The existing logo intro can still play once per browser session.
 
 ## Performance and acceptance
 
@@ -29,6 +29,8 @@ Three animation requests were made during initial load in each responsive scenar
 The same suite passed on the production domain at 390 × 844 and 1440 × 900. One cold hosted run measured 284 kB transferred, 4.17 s LCP and zero CLS at the mobile viewport. The desktop run measured 500 kB transferred, 0.46 s LCP and 0.0001 CLS. The 2.5 s LCP target was exceeded in that mobile sample. The slowest tested frame jump settled within 418 ms across these hosted runs, including retrieval of uncached WebPs. Ten screenshots were captured from the live homepage and include the two endpoints, intermediate frames, the transition to services and the reduced-motion view.
 
 ## Deployment and rollback
+
+The pacing follow-up shipped as marketing commit `11b1015`, Pages deployment `6377dec3`. Live Chromium measured 1,419 → 4,257 CSS px at 1440 × 900 and 924 → 2,772 CSS px at 390 × 844. Both views passed forward and reverse scrubbing, stationary-frame checks, keyboard skip to the focused services section and reduced-motion fallback. The homepage, stylesheet and renderer were the three uploaded files. Roll back this follow-up to `27ca5b80` to restore the original hero speed.
 
 Production marketing commit `b5a9873`, packaging commit `cf8fd6c`, Cloudflare Pages deployment `27ca5b80`. The reviewed 827-file artifact changed the homepage among existing deployed files. The WebP variants, renderer, stylesheet, manifest and scoped cache policy were added. The original archive and PNG masters are outside the public artifact.
 

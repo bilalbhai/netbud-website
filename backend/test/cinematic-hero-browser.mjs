@@ -8,6 +8,7 @@ const root = path.resolve(process.env.NETBUD_HERO_BUILD);
 const output = path.resolve(process.env.NETBUD_HERO_EVIDENCE);
 const baseline = process.env.NETBUD_HERO_BASELINE === 'true';
 const hosted = process.env.NETBUD_HERO_HOSTED === 'true';
+const pacing = process.env.NETBUD_HERO_PACING === 'true';
 const mime = {'.html':'text/html','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.gif':'image/gif'};
 const server = createServer(async (request, reply) => {
   try {
@@ -65,7 +66,7 @@ async function scroll(page,progress) {
   return {stage:result[0],hero:result[1],settleMs:Math.round(performance.now()-began)};
 }
 try {
-  const scenarios = hosted ? [[390,844],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
+  const scenarios = hosted||pacing ? [[390,844],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
     [[360,800],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080],[844,390]];
   for (const [width,height] of scenarios) {
     const context = await prepare(width,height);
@@ -73,6 +74,45 @@ try {
     await page.goto(origin + '/', { waitUntil:'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(()=>!document.querySelector('.brand-arrival')&&!document.documentElement.classList.contains('brand-boot'));
+    if(pacing){
+      const ranges=await page.locator(selector).evaluate(hero=>{
+        const stage=hero.querySelector('.cinematic-stage');
+        const top=hero.getBoundingClientRect().top+scrollY;
+        const offset=parseFloat(getComputedStyle(stage).top);
+        const range=()=>Math.round(top+hero.offsetHeight-stage.offsetHeight-offset-Math.max(0,top-offset));
+        const current=range();
+        hero.style.height=matchMedia('(max-width: 820px), (max-height: 580px)').matches?'175svh':'250svh';
+        const previous=range();
+        hero.style.removeProperty('height');
+        return {previous,current};
+      });
+      assert.ok(Math.abs(ranges.current/ranges.previous-3)<0.015,JSON.stringify(ranges));
+      await scroll(page,0.25);
+      await scroll(page,0.5);
+      const settled=await page.locator(selector).getAttribute('data-rendered-frame');
+      await page.waitForTimeout(150);
+      assert.equal(await page.locator(selector).getAttribute('data-rendered-frame'),settled);
+      await scroll(page,0.25);
+      await scroll(page,1);
+      assert.equal(await page.locator(selector).getAttribute('data-rendered-frame'),'300');
+      await scroll(page,0);
+      const skip=page.getByRole('link',{name:'Skip animation',exact:true});
+      const skipBounds=await skip.boundingBox();
+      assert.ok(skipBounds&&skipBounds.y>=0&&skipBounds.y+skipBounds.height<=height,JSON.stringify(skipBounds));
+      await skip.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>location.hash==='#services'&&document.activeElement?.id==='services'&&
+        document.getElementById('services').getBoundingClientRect().top<innerHeight*.9);
+      await context.close();
+      const quiet=await prepare(width,height,{reducedMotion:'reduce'});
+      const reducedPage=await quiet.newPage();
+      await reducedPage.goto(origin+'/');
+      assert.equal(await reducedPage.getByRole('link',{name:'Skip animation',exact:true}).count(),0);
+      assert.equal(await reducedPage.locator(selector+' canvas').isVisible(),false);
+      await quiet.close();
+      console.log(JSON.stringify({width,height,...ranges,ratio:ranges.current/ranges.previous}));
+      continue;
+    }
     const resources = await page.evaluate(() => {
       const records = performance.getEntriesByType('resource');
       return {...window.heroMetrics, docWidth:document.documentElement.scrollWidth,
