@@ -1,13 +1,39 @@
-// Functional, anonymous browser-session marker. No authentication or tracking identifier.
-(function(){
- 'use strict';var path=location.pathname;if(/^\/(admin|api)(\/|$)/.test(path))return;
- window.NetBudIntroReady=(async function(){
-  function claim(){if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||document.cookie.split(';').some(function(c){return c.trim()==='netbud_intro_seen=1';}))return false;
-   var domain=/(^|\.)netbud\.com\.au$/.test(location.hostname)?'; Domain=netbud.com.au':'';
-   document.cookie='netbud_intro_seen=1; Path=/; SameSite=Lax'+domain+(location.protocol==='https:'?'; Secure':'');
-   window.__netbudIntroClaimed=true;document.documentElement.classList.add('brand-boot');window.__netbudBootTimer=setTimeout(function(){document.documentElement.classList.remove('brand-boot');window.__netbudBootExpired=true;},8000);return true;
+/* Claim once per tab before the parser reaches any visible page content. */
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const navigation = performance.getEntriesByType('navigation')[0];
+  try {
+    if (sessionStorage.getItem('netbud:intro-seen')) return;
+    sessionStorage.setItem('netbud:intro-seen', '1');
+  } catch {
+    return;
   }
-  if(navigator.locks)return navigator.locks.request('netbud-intro-session',function(){return claim();});return claim();
- })();
- window.addEventListener('pageshow',function(e){if(e.persisted)document.documentElement.classList.remove('brand-boot');});
-}());
+  if (motion.matches || document.hidden || navigation?.type === 'back_forward' ||
+      !('animate' in Element.prototype)) return;
+
+  root.classList.add('brand-boot');
+  const intro = {
+    active: true,
+    finish() {
+      if (!intro.active) return;
+      intro.active = false;
+      clearTimeout(deadline);
+      motion.removeEventListener('change', intro.finish);
+      removeEventListener('pagehide', intro.finish);
+      document.removeEventListener('visibilitychange', onVisibility);
+      intro.cleanup?.();
+      document.getElementById('brand-boot-screen')?.remove();
+      root.classList.remove('brand-boot', 'brand-intro-revealing');
+    },
+  };
+  const deadline = setTimeout(intro.finish, 5500);
+  function onVisibility() {
+    if (document.hidden) intro.finish();
+  }
+  motion.addEventListener('change', intro.finish);
+  addEventListener('pagehide', intro.finish);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.NetBudIntro = intro;
+})();

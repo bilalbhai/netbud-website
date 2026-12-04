@@ -1,0 +1,45 @@
+#brand-boot-screen { display: none; }
+html.brand-boot #brand-boot-screen {
+  --intro-width: min(112px, 30vw);
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: auto;
+}
+#brand-boot-screen .brand-arrival__backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 30% 60%, #e5edf9, transparent 60%),
+    radial-gradient(ellipse at 80% 25%, #e9e2f2, transparent 55%), #faf9f6;
+}
+#brand-boot-screen .brand-arrival__flight {
+  position: absolute;
+  left: calc(50% - var(--intro-width) / 2);
+  top: calc(50% - var(--intro-width) * 40 / 54 - 22px);
+  width: var(--intro-width);
+  aspect-ratio: 54 / 40;
+  transform-origin: 0 0;
+}
+#brand-boot-screen img { display: block; }
+#brand-boot-screen .brand-arrival__flight img { width: 100%; height: 100%; }
+#brand-boot-screen .brand-arrival__welcome {
+  position: absolute;
+  top: calc(50% + 4px);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #55545d;
+  font: 400 21px/1.3 Arial, sans-serif;
+  letter-spacing: -.025em;
+}
+#brand-boot-screen .brand-arrival__welcome img { width: 148px; height: auto; transform-origin: 0 0; }
+html.brand-boot:not(.brand-intro-revealing) body > :not(#brand-boot-screen),
+html.brand-boot img.is-brand-arriving { visibility: hidden; }
+@media (max-width: 600px) {
+  #brand-boot-screen .brand-arrival__welcome { font-size: 18px; gap: 6px; }
+  #brand-boot-screen .brand-arrival__welcome img { width: 128px; }
+}
