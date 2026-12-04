@@ -371,7 +371,8 @@ try{
    await page.goto(origin+'/admin/?project-test#overview');
    await page.getByRole('button',{name:'Open artwork job',exact:true}).click();
    await page.getByRole('button',{name:'Request artwork by email',exact:true}).waitFor();
-   await page.goto(origin+'/admin/?project-test#overview');
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.locator('#overview-tab').click();
    await page.getByRole('button',{name:'Review project feedback',exact:true}).click();
    await page.getByRole('combobox',{name:'Project stage',exact:true}).selectOption('client_review');
    await page.getByLabel('Brief agreed',{exact:true}).check();
