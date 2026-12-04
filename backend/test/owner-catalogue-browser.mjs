@@ -36,6 +36,13 @@ try{
   let manualDrafts=[];
   let proposals=[];
   let customerDecision=null;
+  let fulfilmentView=false;
+  let followups=[];
+  const pickup=width!==768;
+  const delivery={id:'a0000000-0000-4000-8000-000000000018',status:pickup?'ready':'shipped',carrier:pickup?'pickup':'Australia Post',tracking:pickup?null:'SYNTH001'};
+  const contact={id:'a0000000-0000-4000-8000-000000000016',version:'a'.repeat(32),first_name:'Example',last_name:'Buyer',email:'client@example.test',phone:'+61491570156',business:null};
+  const enquiry={id:'a0000000-0000-4000-8000-000000000017',date:quoteOrder.date,status:'new',type:'Web design',source:'https://example.test/contact',
+   fields:{name:'Buyer enquiry',email:'client@example.test',phone:'0491570156',message:'Request for a synthetic website quote.'}};
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -55,8 +62,34 @@ try{
    }
    if(url.pathname==='/api/admin/reporting')return route.fulfill({json:{counts:{review:1},rows:[{record_id:crypto.randomUUID(),section:'orders',reason:'review',reference:'620221412',changed_at:'2026-12-01T11:00:00Z'}]}});
    if(url.pathname==='/api/admin/overview')return route.fulfill({json:{new_orders:1}});
-   if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'?[quoteOrder]:[]}});
-   if(url.pathname==='/api/admin/order')return route.fulfill({json:quoteOrder});
+   if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'||fulfilmentView?[quoteOrder]:[]}});
+   if(url.pathname==='/api/admin/order')return route.fulfill({json:fulfilmentView?
+    {...quoteOrder,status:'accepted',delivery:pickup?'pickup':'shipping',items:[],shipments:[delivery]}:quoteOrder});
+   if(url.pathname==='/api/admin/fulfilment-followup'){
+    if(route.request().method()==='GET')return route.fulfill({json:followups});
+    const {action,data}=route.request().postDataJSON();
+    assert.equal(action,pickup?'pickup_schedule':'delivery_confirmation');
+    assert.equal(data.delivery_id,delivery.id);
+    followups=[{...data,kind:action}];
+    return route.fulfill({json:{id:data.id,replayed:false}});
+   }
+   if(url.pathname==='/api/admin/global-search'){
+    assert.equal(url.search,'');assert.equal(route.request().postDataJSON().query,'buyer');
+    return route.fulfill({json:[
+     {kind:'customer',id:contact.id,title:'Example Buyer',name:'Example Buyer',email:contact.email,phone:contact.phone},
+     {kind:'enquiry',id:enquiry.id,title:enquiry.fields.name,state:enquiry.status}
+    ]});
+   }
+   if(url.pathname==='/api/admin/customers'||url.pathname==='/api/admin/enquiries'||url.pathname==='/api/admin/communications')return route.fulfill({json:{rows:[]}});
+   if(url.pathname==='/api/admin/enquiry')return route.fulfill({json:enquiry});
+   if(url.pathname==='/api/admin/customer-contact'){
+    if(route.request().method()==='POST'){
+     const input=route.request().postDataJSON();
+     assert.equal(input.version,'a'.repeat(32));assert.equal('email' in input,false);
+     Object.assign(contact,input);
+    }
+    return route.fulfill({json:contact});
+   }
    if(url.pathname==='/api/admin/quote-proposals'){
     if(route.request().method()==='GET')return route.fulfill({json:proposals});
     const {action,data}=route.request().postDataJSON();
@@ -240,6 +273,36 @@ try{
    page.once('dialog',dialog=>dialog.accept());
    await page.getByRole('button',{name:width===375?'Decline quotation':'Accept this quote',exact:true}).click();
    await page.locator('.quote-card').getByText(width===375?'Declined':'Accepted',{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  if(process.env.NETBUD_VERIFY_SEARCH==='true'){
+   await page.goto(origin+'/admin/?search-test#orders');
+   const search=page.locator('#global-search');
+   await search.getByText('Search across NetBud',{exact:true}).click();
+   await search.getByRole('searchbox',{name:'Search NetBud',exact:true}).fill('buyer');
+   await search.getByRole('button',{name:'Search',exact:true}).click();
+   await search.getByRole('button',{name:'Open Example Buyer',exact:true}).click();
+   await page.locator('#customer-detail').getByText('Edit customer contact details',{exact:true}).click();
+   await page.getByLabel('First name',{exact:true}).fill('Updated');
+   await page.getByRole('button',{name:'Save contact details',exact:true}).click();
+   await page.getByRole('heading',{name:'Updated Buyer',exact:true}).waitFor();
+   await search.getByText('Search across NetBud',{exact:true}).click();
+   await search.getByRole('button',{name:'Open Buyer enquiry',exact:true}).click();
+   await page.getByText(enquiry.fields.message,{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Update status',exact:true}).click();
+   assert.equal(await page.locator('#action').inputValue(),'enquiry_status');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  if(process.env.NETBUD_VERIFY_FULFILMENT==='true'){
+   fulfilmentView=true;
+   await page.goto(origin+'/admin/?fulfilment-test#orders');
+   await page.getByRole('button',{name:'Open '+quoteOrder.reference,exact:true}).click();
+   await page.locator('#detail summary').getByText(pickup?'Pickup scheduling':'Delivery confirmation',{exact:true}).click();
+   await page.getByLabel(pickup?'Appointment (device time)':'Actual delivery (device time)',{exact:true}).fill('2026-12-04T15:00');
+   await page.getByLabel(pickup?'Private pickup instructions for the customer':'Private evidence or confirmation reference',{exact:true}).fill('Synthetic reference checked.');
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:pickup?'Save pickup and notify customer':'Record delivery and notify customer',exact:true}).click();
+   await page.getByText('Update recorded. Customer notification queued.',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
   await page.goto(origin+'/shop/');
