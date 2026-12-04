@@ -38,7 +38,8 @@ async function context(options = {}) {
 }
 
 async function record(page, name) {
-  if (process.env.NETBUD_INTRO_RECORD !== 'true') return async () => {};
+  if (process.env.NETBUD_INTRO_RECORD !== 'true' ||
+      !['desktop','mobile-shop-throttled'].includes(name)) return async () => {};
   const dir = path.join(output, name);
   await mkdir(dir, { recursive: true });
   const session = await page.context().newCDPSession(page);
@@ -131,6 +132,9 @@ try {
   await assertReplaySkipped(page, () => page.goto(origin + '/shop/custom-nfc-business-card/', { waitUntil:'domcontentloaded' }));
   await assertReplaySkipped(page, () => page.goBack({ waitUntil:'domcontentloaded' }));
   await assertReplaySkipped(page, () => page.goForward({ waitUntil:'domcontentloaded' }));
+  const newTab = await desktop.newPage();
+  await newTab.goto(origin + '/contact/', { waitUntil:'domcontentloaded' });
+  await newTab.waitForFunction(() => window.NetBudIntro?.active);
   await desktop.close();
 
   const mobile = await context({ viewport:{ width:390,height:844 }, hasTouch:true, deviceScaleFactor:2 });
@@ -149,6 +153,22 @@ try {
   assert.deepEqual(frames, ['/images/hero-animation/v3/mobile/frame_0300.webp']);
   assert.equal(await phone.locator('.cinematic-art canvas').count(), 0);
   await mobile.close();
+
+  for (const [name, options, throttled] of [
+    ['desktop-throttled', { viewport:{ width:1440,height:900 } }, true],
+    ['mobile-normal', { viewport:{ width:390,height:844 }, hasTouch:true }, false],
+  ]) {
+    const profile = await context(options);
+    const landing = await profile.newPage();
+    if (throttled) {
+      const cdp = await profile.newCDPSession(landing);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.emulateNetworkConditions', { offline:false, latency:120,
+        downloadThroughput:350000, uploadThroughput:93750, connectionType:'cellular3g' });
+    }
+    await play(landing, '/', name);
+    await profile.close();
+  }
 
   const reduced = await context({ reducedMotion:'reduce' });
   const quiet = await reduced.newPage();
