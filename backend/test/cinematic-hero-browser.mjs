@@ -44,9 +44,8 @@ async function prepare(width,height, options = {}) {
   });
   return context;
 }
-async function scroll(page,progress) {
-  const began=performance.now();
-  const result = await page.evaluate(progress => {
+async function move(page,progress) {
+  return page.evaluate(progress => {
     const hero = document.querySelector('[data-cinematic-hero]');
     const stage = hero.querySelector('.cinematic-stage');
     const top = parseFloat(getComputedStyle(stage).top);
@@ -56,6 +55,10 @@ async function scroll(page,progress) {
     scrollTo({top: Math.max(0, Math.round(start + (end - start) * progress)), behavior:'instant'});
     return [stage.offsetHeight, hero.offsetHeight];
   },progress);
+}
+async function scroll(page,progress) {
+  const began=performance.now();
+  const result = await move(page,progress);
   const expected = 1 + Math.round(progress * 299);
   await page.waitForFunction(expected => {
     const {renderedFrame,requestedFrame} = document.querySelector('[data-cinematic-hero]').dataset;
@@ -231,6 +234,33 @@ try {
     assert.equal(await page.locator(selector + ' canvas').count(), 0);
     await capture(page, '1440x900-' + name);
     await context.close();
+  }
+  const delayedContext = await prepare(1440, 900);
+  let release;
+  const heldFrames = new Promise(resolve => { release = resolve; });
+  await delayedContext.route(/\/desktop\/frame_(0098|0100)\.webp(?:\?|$)/, async route => {
+    await heldFrames;
+    await route.continue();
+  });
+  try {
+    const { page } = await openHero(delayedContext);
+    const aheadLoaded = page.waitForResponse(response =>
+      new URL(response.url()).pathname.endsWith('/desktop/frame_0102.webp') && response.ok());
+    await move(page, 99 / 299);
+    await aheadLoaded;
+    await page.waitForFunction(() =>
+      document.querySelector('[data-cinematic-hero]').dataset.requestedFrame === '100');
+    await page.waitForTimeout(150);
+    const hero = page.locator(selector);
+    assert.ok(Number(await hero.getAttribute('data-rendered-frame')) <= 100, 'A prefetched frame flashed ahead of the scroll target');
+    release();
+    await page.waitForFunction(() =>
+      document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '100');
+    await scroll(page, .25);
+    console.log('Delayed target passed without a future-frame flash');
+  } finally {
+    release();
+    await delayedContext.close();
   }
 } finally {
   await browser.close();
