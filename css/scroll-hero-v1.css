@@ -39,8 +39,7 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
   margin-block: 0;
   margin-inline: auto;
   pointer-events: none;
-  /* Trim the empty left portion of the wide artwork to center the product group. */
-  background: right center / auto 100% no-repeat url('/images/hero-animation/v1/mobile/frame_0300.webp?v=device-retouch-1');
+  background: center / contain no-repeat url('/images/hero-animation/v3/mobile/frame_0300.webp');
   mask-image: linear-gradient(to right, transparent, #000 7%, #000 98%, transparent);
 }
 .cinematic-art::after {
@@ -76,7 +75,7 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
     width: min(83%, 1800px, calc(84svh * 16 / 9));
     aspect-ratio: 16 / 9;
     transform: translateY(-50%);
-    background-image: url('/images/hero-animation/v1/desktop/frame_0001.webp');
+    background-image: url('/images/hero-animation/v3/desktop/frame_0001.webp');
     background-position: center;
     background-size: contain;
     mask-image: linear-gradient(to right, transparent, #000 18%, #000 97%, transparent);
@@ -85,7 +84,7 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
     max-width: calc((min(720px, 85svh) - 36px) * 16 / 9);
   }
   @media (prefers-reduced-motion: reduce) {
-    :root:not(.hero-handheld) .cinematic-art { background-image: url('/images/hero-animation/v1/desktop/frame_0300.webp?v=device-retouch-1'); }
+    :root:not(.hero-handheld) .cinematic-art { background-image: url('/images/hero-animation/v3/desktop/frame_0300.webp'); }
   }
 }
 

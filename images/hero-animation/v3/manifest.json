@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "frameCount": 300,
+  "sourceFps": 30,
+  "sourceDurationSeconds": 10,
+  "sourceWebpQuality": 86,
+  "openingPosterThroughFrame": 22,
+  "filePattern": "frame_{number:04d}.webp",
+  "posters": {
+    "start": "frame_0001.webp",
+    "end": "frame_0300.webp"
+  },
+  "variants": {
+    "desktop": {
+      "directory": "desktop",
+      "width": 1920,
+      "height": 1080,
+      "count": 300,
+      "bytes": 49570004
+    },
+    "mobile": {
+      "directory": "mobile",
+      "width": 1056,
+      "height": 864,
+      "count": 1,
+      "frame": "frame_0300.webp",
+      "bytes": 99870
+    }
+  }
+}

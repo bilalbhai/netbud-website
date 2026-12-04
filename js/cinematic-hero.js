@@ -22,8 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const header = document.querySelector('#site-header');
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
-  const count = 300;
-  const lookahead = 24, trailing = 6, openingBuffer = 12, fetchLimit = 6, decodeLimit = 2;
+  const count = 300, openingHold = 22;
+  const lookahead = 24, trailing = 6, openingBuffer = 4, fetchLimit = 6, decodeLimit = 2;
   const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
   let direction = 1, animation = 0, dirty = true, canvas, context, observer;
@@ -48,10 +48,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function draw() {
-    if (frame === 1) {
+    // The supplied opening positions are byte-identical to the CSS poster.
+    if (frame <= openingHold) {
       canvas.hidden = true;
-      painted = 1;
-      hero.dataset.renderedFrame = '1';
+      painted = frame;
+      hero.dataset.renderedFrame = String(frame);
       return;
     }
     // Only advance from the last painted frame toward the current scroll target.
@@ -65,10 +66,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const bitmap = cache.get(closest);
     if (!bitmap || (!dirty && painted === closest)) return;
     const width = Math.min(bitmap.width, Math.max(1, Math.round(art.clientWidth * Math.min(devicePixelRatio || 1, 2))));
-    const height = Math.round(width * 9 / 16);
+    const height = Math.round(width * bitmap.height / bitmap.width);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      context.imageSmoothingQuality = 'high';
     }
     context.drawImage(bitmap, 0, 0, width, height);
     canvas.hidden = false;
@@ -81,8 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const controller = new AbortController();
     pending.set(n, controller);
     const filename = 'frame_' + String(n).padStart(4, '0') + '.webp';
-    const revision = n >= 64 ? '?v=device-retouch-1' : '';
-    fetch('/images/hero-animation/v1/desktop/' + filename + revision, { signal: controller.signal })
+    fetch('/images/hero-animation/v3/desktop/' + filename, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw Error('Frame unavailable');
         return response.blob();
@@ -113,13 +114,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function inWindow(n) {
-    if (frame === 1) return n <= 1 + openingBuffer;
+    if (frame <= openingHold) return n > openingHold && n <= Math.max(openingHold + openingBuffer, frame + lookahead);
     const offset = direction * (n - frame);
     return offset >= -trailing && offset <= lookahead;
   }
 
   function decodeWindow() {
-    if (frame === 1) return [2, 5];
+    if (frame <= openingHold) return frame <= openingHold - 4 ? [] :
+      Array.from({ length: openingBuffer }, (_, i) => openingHold + i + 1);
     if (frame === count) return [count, count - 1];
     return [frame, frame - direction, frame + direction, frame + direction * 2,
       frame - direction * 2, frame + direction * 3, frame + direction * 4];
@@ -141,13 +143,15 @@ document.addEventListener('DOMContentLoaded', () => {
     let ahead = near;
     if (frame === 1 && document.readyState === 'complete') {
       // Let page loading finish before buffering the first desktop scroll.
-      ahead = Array.from({ length: openingBuffer }, (_, i) => i + 2);
+      ahead = Array.from({ length: openingBuffer }, (_, i) => openingHold + i + 1);
     } else if (frame > 1 && frame < count) {
-      ahead = Array.from({ length: lookahead + 1 }, (_, i) => frame + direction * i);
+      const first = frame <= openingHold ? openingHold + 1 : frame;
+      const step = frame <= openingHold ? 1 : direction;
+      ahead = Array.from({ length: lookahead + 1 }, (_, i) => first + step * i);
     }
     for (const n of ahead) {
       if (pending.size >= fetchLimit) break;
-      if (n > 1 && n <= count && !encoded.has(n) && !cache.has(n) && !pending.has(n) &&
+      if (n > openingHold && n <= count && inWindow(n) && !encoded.has(n) && !cache.has(n) && !pending.has(n) &&
           !decoding.has(n) && !failed.has(n)) load(n);
     }
   }
