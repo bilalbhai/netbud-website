@@ -53,7 +53,7 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
 @media (min-width: 1024px) {
   /* Keep the desktop composition even when the renderer is unavailable. */
   :root:not(.hero-handheld) .cinematic-stage {
-    min-height: min(680px, 78svh);
+    min-height: min(720px, 85svh);
     padding-bottom: 0;
   }
   :root:not(.hero-handheld) .cinematic-copy {
@@ -75,6 +75,9 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
     transform: translateY(-50%);
     background-image: url('/images/hero-animation/v1/desktop/frame_0001.webp');
     mask-image: linear-gradient(to right, transparent, #000 18%, #000 97%, transparent);
+  }
+  :root:not(.hero-handheld) .cinematic-hero:not(.is-scrubbing) .cinematic-art {
+    max-width: calc((min(720px, 85svh) - 36px) * 16 / 9);
   }
   @media (prefers-reduced-motion: reduce) {
     :root:not(.hero-handheld) .cinematic-art { background-image: url('/images/hero-animation/v1/desktop/frame_0300.webp'); }
