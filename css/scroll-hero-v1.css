@@ -92,7 +92,7 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
   --hero-pinned-space: calc(var(--hero-stage-height) + var(--hero-offset-loss));
   height: 465svh;
   /* Apply 465/550 to the old scroll range after subtracting the pinned stage. */
-  height: calc(var(--hero-pinned-space) + (250svh - var(--hero-pinned-space)) * 2.53636);
+  height: var(--hero-compressed-height, calc(var(--hero-pinned-space) + (250svh - var(--hero-pinned-space)) * 2.53636));
 }
 :root .is-scrubbing .cinematic-stage {
   position: sticky;

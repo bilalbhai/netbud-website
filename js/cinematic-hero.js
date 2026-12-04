@@ -23,9 +23,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
   const count = 300, openingHold = 22;
-  const lookahead = 24, trailing = 24, openingBuffer = 4, fetchLimit = 6, decodeLimit = 2;
+  const splitFrame = 125, openingDistance = 120;
+  const openingAnchors = [splitFrame, 28, 48, 68, 88, 108];
+  const lookahead = 24, trailing = 24, fetchLimit = 6, decodeLimit = 2;
   const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
-  let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
+  let enabled = false, start = 0, distance = 1, remainingDistance = 1, frame = 1, painted = 1;
   let direction = 1, animation = 0, dirty = true, canvas, context, observer;
 
   function schedule() {
@@ -42,7 +44,13 @@ document.addEventListener('DOMContentLoaded', () => {
     hero.style.setProperty('--hero-stage-height', stageHeight + 'px');
     hero.style.setProperty('--hero-offset-loss', Math.max(0, offset - heroTop) + 'px');
     start = Math.max(0, heroTop - offset);
-    distance = Math.max(1, heroTop + hero.offsetHeight - stageHeight - offset - start);
+    // Measure against the original uniform hero height at this viewport.
+    hero.style.removeProperty('--hero-compressed-height');
+    const pinnedSpace = stageHeight + offset + start - heroTop;
+    const originalDistance = Math.max(1, hero.offsetHeight - pinnedSpace);
+    remainingDistance = originalDistance * (count - splitFrame) / (count - 1);
+    distance = openingDistance + remainingDistance;
+    hero.style.setProperty('--hero-compressed-height', pinnedSpace + distance + 'px');
     dirty = true;
     schedule();
   }
@@ -114,14 +122,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function inWindow(n) {
-    if (frame <= openingHold) return n > openingHold && n <= Math.max(openingHold + openingBuffer, frame + lookahead);
+    if (frame <= splitFrame + trailing && openingAnchors.includes(n)) return true;
     const offset = direction * (n - frame);
     return offset >= -trailing && offset <= lookahead;
   }
 
   function decodeWindow() {
-    if (frame <= openingHold) return frame <= openingHold - 4 ? [] :
-      Array.from({ length: openingBuffer }, (_, i) => openingHold + i + 1);
+    if (frame <= splitFrame) return [frame, ...openingAnchors];
     // A cold connection can deliver frames more than two positions late.
     // Keep the best available frame on the way to the scroll target eligible.
     const lower = Math.min(painted, frame);
@@ -150,12 +157,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     let ahead = near;
     if (frame === 1 && document.readyState === 'complete') {
-      // Let page loading finish before buffering the first desktop scroll.
-      ahead = Array.from({ length: openingBuffer }, (_, i) => openingHold + i + 1);
+      ahead = openingAnchors;
+    } else if (frame === 1) {
+      ahead = [];
     } else if (frame > 1 && frame < count) {
       const first = frame <= openingHold ? openingHold + 1 : frame;
       const step = frame <= openingHold ? 1 : direction;
       ahead = Array.from({ length: lookahead + 1 }, (_, i) => first + step * i);
+      if (frame <= splitFrame) ahead = [frame, ...openingAnchors, ...ahead];
     }
     for (const n of ahead) {
       if (pending.size >= fetchLimit) break;
@@ -167,7 +176,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function update() {
     animation = 0;
     if (!enabled) return;
-    const next = 1 + Math.round(Math.max(0, Math.min(1, (scrollY - start) / distance)) * (count - 1));
+    const offset = Math.max(0, Math.min(distance, scrollY - start));
+    const next = offset <= openingDistance
+      ? 1 + Math.round(offset / openingDistance * (splitFrame - 1))
+      : splitFrame + Math.round((offset - openingDistance) / remainingDistance * (count - splitFrame));
     if (next !== frame) direction = Math.sign(next - frame);
     frame = next;
     hero.dataset.requestedFrame = String(frame);
