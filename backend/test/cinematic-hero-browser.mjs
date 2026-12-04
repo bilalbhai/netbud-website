@@ -53,8 +53,8 @@ async function move(page,progress) {
     const start = Math.max(0,heroTop-top);
     const end = heroTop+hero.offsetHeight-stage.offsetHeight-top;
     const frame = 1 + progress * 299;
-    const offset = frame <= 125 ? (frame - 1) * 120 / 124 :
-      120 + (frame - 125) * (end - start - 120) / 175;
+    const offset = frame <= 125 ? (frame - 1) * 240 / 124 :
+      240 + (frame - 125) * (end - start - 240) / 175;
     scrollTo({top: Math.max(0, Math.round(start + offset)), behavior:'instant'});
     return [stage.offsetHeight, hero.offsetHeight];
   },progress);
@@ -161,7 +161,7 @@ try {
       return { previous, current };
     });
     const previousRemaining = ranges.previous * 175 / 299;
-    assert.ok(Math.abs(ranges.current - 120 - previousRemaining) < .02, JSON.stringify(ranges));
+    assert.ok(Math.abs(ranges.current - 240 - previousRemaining) < .02, JSON.stringify(ranges));
     await scroll(page, 0);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '1');
     assert.equal(await hero.locator('canvas').isVisible(), false);
@@ -174,7 +174,7 @@ try {
       assert.equal(await hero.locator('canvas').isVisible(), false);
       await scroll(page, 0);
       await page.mouse.move(900, 500);
-      await page.mouse.wheel(0, 120);
+      await page.mouse.wheel(0, 240);
       await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '125');
       await page.waitForTimeout(150);
       assert.equal(await hero.getAttribute('data-rendered-frame'), '125');
@@ -182,7 +182,7 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '126');
       await scroll(page, 124 / 299);
       await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '125');
-      await page.mouse.wheel(0, -120);
+      await page.mouse.wheel(0, -240);
       await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '1');
     }
     await scroll(page, .25);
@@ -228,7 +228,7 @@ try {
       await scroll(page, .25);
     }
     console.log(JSON.stringify({ name, ...ranges, previousOpening: ranges.previous * 124 / 299,
-      opening: 120, previousRemaining, remaining: ranges.current - 120, forward: true, reverse: true }));
+      opening: 240, previousRemaining, remaining: ranges.current - 240, forward: true, reverse: true }));
     await context.close();
   }
   const iPad = { hasTouch: true, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' };
