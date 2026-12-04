@@ -128,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function decodeWindow() {
-    if (frame <= splitFrame) return [frame, ...openingAnchors];
+    if (frame <= openingHold) return openingAnchors;
     // A cold connection can deliver frames more than two positions late.
     // Keep the best available frame on the way to the scroll target eligible.
     const lower = Math.min(painted, frame);
@@ -137,6 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const n of encoded.keys()) {
       if (n >= lower && n <= upper && !failed.has(n) && Math.abs(n - frame) < Math.abs(fallback - frame)) fallback = n;
     }
+    if (frame <= splitFrame) return [...new Set([frame, fallback, ...openingAnchors])].slice(0, 7);
     if (frame === count) return [count, fallback, count - 1];
     return [frame, fallback, frame + direction, frame + direction * 2,
       frame - direction, frame + direction * 3, frame + direction * 4];
