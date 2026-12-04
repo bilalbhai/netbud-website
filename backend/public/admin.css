@@ -93,6 +93,15 @@ main{padding-top:28px}h1{font-size:clamp(30px,3.3vw,48px)}.owner-orders{min-widt
 .catalogue-product-preview { background:#faf9f6; border:1px solid #dddcd6; border-radius:12px; padding:16px; margin:12px 0; }
 .catalogue-product-preview img { max-width:100%; object-fit:contain; object-position:left center; }
 @media (max-width: 620px) { .catalogue-edit-grid { grid-template-columns: 1fr; } }
+.reporting-panel { margin: 16px 0; }
+.reporting-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; }
+.reporting-series { display:grid; gap:6px; margin-top:14px; }
+.reporting-bar { display:grid; grid-template-columns:58px minmax(0,1fr) minmax(62px,auto); gap:8px; align-items:center; }
+.reporting-bar progress { width:100%; accent-color:#345342; }
+.reporting-bar strong { text-align:right; }
+.attention-group { margin:12px 0; }
+.attention-group h3 { font-size:1rem; }
+.attention-group time, .attention-group span { display:block; }
 .template-preview { background: #faf9f6; border: 1px solid #c2c8be; border-radius: 9px; padding: 18px; max-width: 700px; overflow-wrap: anywhere; }
 .template-preview-mobile { max-width: 340px; }
 .template-preview-text { white-space: pre-wrap; margin-top: 12px; }

@@ -29,6 +29,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
   let ownerRows=[],published=false;
   let discountRules=[];
+  let manualDrafts=[];
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -38,6 +39,17 @@ try{
    if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:(ready)=>ready(),logout:async()=>{}};'});
    if(url.pathname==='/api/admin/session')return route.fulfill({json:{role:'owner',email:'owner@example.test'}});
    if(url.pathname==='/api/admin/staff')return route.fulfill({json:[]});
+   if(url.pathname==='/api/admin/reporting'&&url.searchParams.get('view')==='analytics'){
+    const from=url.searchParams.get('from');
+    const data={sales:{orders:2,completed:1,booked_cents:14200,average_cents:7100,outstanding_cents:2000},
+     payments:{received_cents:12200,refund_cents:500},customers:{buyers:2,repeat_buyers:1,new_accounts:1},
+     days:[{day:from,orders:2,booked_cents:14200,received_cents:12200,refund_cents:500}],products:[{name:draft.name,units:2,orders:1,booked_cents:11200}],
+     previews:{paid:2,website_quotes_started:1,website_quotes_accepted:1,website_payments_recorded:0}};
+    return route.fulfill({json:data});
+   }
+   if(url.pathname==='/api/admin/reporting')return route.fulfill({json:{counts:{review:1},rows:[{record_id:crypto.randomUUID(),section:'orders',reason:'review',reference:'620221412',changed_at:'2026-12-01T11:00:00Z'}]}});
+   if(url.pathname==='/api/admin/overview')return route.fulfill({json:{new_orders:1}});
+   if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:[]}});
    if(url.pathname==='/api/admin/business-settings'){
     if(route.request().method()==='POST'){
      const input=route.request().postDataJSON();
@@ -54,6 +66,20 @@ try{
      return route.fulfill({json:discountRules[0]});
     }
     return route.fulfill({json:discountRules});
+   }
+   if(url.pathname==='/api/admin/manual-orders'){
+    if(route.request().method()==='GET')return route.fulfill({json:manualDrafts});
+    const {action,data}=route.request().postDataJSON();
+    if(action==='save'){
+     assert.deepEqual(data.payload.items,[{product_id:1001,quantity:2}]);
+     assert.equal(data.payload.delivery,'none');
+     manualDrafts=[{...data,revision:1,updated_at:new Date().toISOString(),customer_name:data.payload.customer.name}];
+     return route.fulfill({json:{id:data.id,revision:1}});
+    }
+    if(action==='estimate')return route.fulfill({json:{items:[{name:draft.name,quantity:2,amount_cents:11200}],shipping_cents:0,total_cents:11200}});
+    assert.equal(action,'create');assert.equal(data.total_cents,11200);
+    manualDrafts=[];
+    return route.fulfill({json:{order_id:crypto.randomUUID(),reference:'620221412',total_cents:11200}});
    }
    if(url.pathname==='/api/shop-settings')return route.fulfill({json:settings});
    if(url.pathname==='/api/admin/catalogue-image'){
@@ -123,6 +149,37 @@ try{
     await page.getByRole('button',{name:'Save discount',exact:true}).click();
     await page.getByText('Discount saved.',{exact:true}).waitFor();
    }
+  }
+  if(process.env.NETBUD_VERIFY_MANUAL==='true'){
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.getByRole('button',{name:'Manual Orders',exact:true}).click();
+   await page.getByRole('button',{name:'New manual order',exact:true}).click();
+   await page.getByLabel('Full name',{exact:true}).fill('Example Buyer');
+   await page.getByLabel('Email address',{exact:true}).fill('buyer@example.test');
+   await page.getByLabel('Phone number',{exact:true}).fill('0491570156');
+   await page.getByLabel('Product or service',{exact:true}).selectOption('1001');
+   await page.getByLabel('Quantity',{exact:true}).fill('2');
+   await page.getByRole('button',{name:'Check total',exact:true}).click();
+   await page.getByText('Total $112.00',{exact:true}).waitFor();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Create order and notify customer',exact:true}).click();
+   await page.getByRole('heading',{name:'Order #620221412',exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  if(process.env.NETBUD_VERIFY_REPORTING==='true'){
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.getByRole('button',{name:'Analytics & Reports',exact:true}).click();
+   await page.getByRole('heading',{name:'Homepage Preview conversion',exact:true}).waitFor();
+   await page.locator('#table').getByLabel('From',{exact:true}).fill('2026-12-01');
+   await page.locator('#table').getByLabel('To',{exact:true}).fill('2026-12-04');
+   await page.getByRole('button',{name:'Apply dates',exact:true}).click();
+   await page.getByText('Report updated.',{exact:true}).waitFor();
+   await page.getByLabel('Measure',{exact:true}).selectOption('received_cents');
+   assert.match(await page.locator('[role=region] .reporting-series').innerText(),/122\.00/);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.locator('#overview-tab').click();
+   await page.getByRole('heading',{name:'Orders awaiting acceptance · 1',exact:true}).waitFor();
   }
   await page.goto(origin+'/shop/');
   if(process.env.NETBUD_VERIFY_BUSINESS==='true')await page.locator('.site-footer').getByText('Saturday by appointment',{exact:true}).waitFor();

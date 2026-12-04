@@ -1,4 +1,4 @@
-import {fail,keys,text,uuid,digest} from './core.mjs';
+import {fail,keys,text,uuid,digest,validateOrder} from './core.mjs';
 import {editableMailTypes,mailTemplateProblem} from '../public/mail-template-format.js';
 import {previewCustomerMail} from './launch-email.mjs';
 const fields={accept:['order_id'],reject:['order_id'],assign:['order_id','staff_id'],staff_permission:['staff_id','role','active'],invite:['email','role'],note:['order_id','note'],quote_draft:['order_id','item_id','amount_cents','deposit_cents','scope','milestones','validity_days'],quote_prepare:['order_id','version_id'],quote_accept:['order_id','version_id','evidence'],manual_payment:['order_id','item_id','amount_cents','kind','evidence','verified'],refund_approve:['order_id','amount_cents','reason'],production:['order_id','item_id','status'],complete:['order_id'],shipment:['order_id','shipment_id','status','tracking','dispatch_date','notes','items','pickup_confirmed'],enquiry_intake:['source','type','fields'],enquiry_assign:['enquiry_id','staff_id'],enquiry_status:['enquiry_id','status'],draft_email:['order_id','message'],request_artwork:['order_id','message'],request_payment:['order_id','message'],order_update:['order_id','message'],tracking_details:['order_id','message']};
@@ -96,6 +96,42 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
     !Array.isArray(data.product_ids)||data.product_ids.length>300||!data.product_ids.every(p=>Number.isSafeInteger(p)&&p>0&&p<2147483647))fail(400,'invalid_input');
    return reply(200,await repo.rpc('netbud_owner_discounts',{p_actor:identity.id,p_action:'save',p_data:data}));
   }
+ }
+ if(path==='/api/admin/manual-orders'&&media){
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['id','search']);
+   if(query.id&&query.search)fail(400,'invalid_input');
+   if(query.id)uuid(query.id);
+   if(query.search)text(query.search,3,120);
+   const action=query.id?'get':query.search?'customers':'list';
+   return reply(200,await repo.rpc('netbud_owner_manual_order',{p_actor:identity.id,p_action:action,p_data:query}));
+  }
+  if(request.method==='POST'){
+   const input=await body();keys(input,['action','data']);
+   const {action,data}=input;
+   if(!['save','estimate','create','discard'].includes(action))fail(400,'invalid_input');
+   keys(data,action==='save'?['id','revision','payload','customer_id']:action==='create'?['id','revision','total_cents']:['id','revision']);
+   uuid(data.id);
+   if(!Number.isSafeInteger(data.revision)||data.revision<0||data.revision>=2147483647)fail(400,'invalid_input');
+   if(action==='save'){
+    if(data.customer_id!==null)uuid(data.customer_id);
+    data.payload=validateOrder(data.payload,email=>/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)&&!email.endsWith('.test'),true);
+   }
+   if(action==='create'&&(!Number.isSafeInteger(data.total_cents)||data.total_cents<0||data.total_cents>=2147483647))fail(400,'invalid_input');
+   const outcome=await repo.rpc('netbud_owner_manual_order',{p_actor:identity.id,p_action:action,p_data:data});
+   return reply(action==='create'&&!outcome.replayed?201:200,outcome);
+  }
+ }
+ if(path==='/api/admin/reporting'&&media&&request.method==='GET'){
+  const params=Object.fromEntries(u.searchParams);keys(params,['view','from','to']);
+  if(params.view==='attention'){
+   if(params.from||params.to)fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'attention'}));
+  }
+  const validDate=value=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value||'')&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+  if(params.view!=='analytics'||!validDate(params.from)||!validDate(params.to)||params.to<params.from||Date.parse(params.to)-Date.parse(params.from)>366*86400000)
+   fail(400,'invalid_input');
+  return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'analytics',p_from:params.from,p_to:params.to}));
  }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
