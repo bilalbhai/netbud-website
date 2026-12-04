@@ -34,11 +34,13 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
 .cinematic-skip { display: none; }
 .cinematic-art {
   position: relative;
-  width: min(100% - 16px, 768px);
-  aspect-ratio: 16 / 9;
-  margin: 0 auto;
+  width: min(100% - 24px, 560px);
+  aspect-ratio: 11 / 9;
+  margin-block: 0;
+  margin-inline: auto;
   pointer-events: none;
-  background: center / contain no-repeat url('/images/hero-animation/v1/mobile/frame_0300.webp');
+  /* Trim the empty left portion of the wide artwork to center the product group. */
+  background: right center / auto 100% no-repeat url('/images/hero-animation/v1/mobile/frame_0300.webp');
   mask-image: linear-gradient(to right, transparent, #000 7%, #000 98%, transparent);
 }
 .cinematic-art::after {
@@ -72,8 +74,11 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
     top: 50%;
     right: 0;
     width: min(83%, 1800px, calc(84svh * 16 / 9));
+    aspect-ratio: 16 / 9;
     transform: translateY(-50%);
     background-image: url('/images/hero-animation/v1/desktop/frame_0001.webp');
+    background-position: center;
+    background-size: contain;
     mask-image: linear-gradient(to right, transparent, #000 18%, #000 97%, transparent);
   }
   :root:not(.hero-handheld) .cinematic-hero:not(.is-scrubbing) .cinematic-art {
@@ -85,8 +90,10 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
 }
 
 .cinematic-hero.is-scrubbing {
-  height: 550svh;
-  height: calc(750svh - 2 * var(--hero-stage-height) - 2 * var(--hero-offset-loss));
+  --hero-pinned-space: calc(var(--hero-stage-height) + var(--hero-offset-loss));
+  height: 465svh;
+  /* Apply 465/550 to the old scroll range after subtracting the pinned stage. */
+  height: calc(var(--hero-pinned-space) + (250svh - var(--hero-pinned-space)) * 2.53636);
 }
 :root .is-scrubbing .cinematic-stage {
   position: sticky;
