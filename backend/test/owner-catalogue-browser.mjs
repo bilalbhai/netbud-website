@@ -28,6 +28,7 @@ try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
   let ownerRows=[],published=false;
+  let discountRules=[];
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -44,6 +45,15 @@ try{
      settings={...input,revision:settings.revision+1};
     }
     return route.fulfill({json:settings});
+   }
+   if(url.pathname==='/api/admin/discounts'){
+    if(route.request().method()==='POST'){
+     const input=route.request().postDataJSON();
+     assert.equal(input.code,'TEST10');assert.equal(input.kind,'amount');assert.equal(input.value,1000);
+     discountRules=[{...input,id:crypto.randomUUID(),revision:1,use_count:0}];
+     return route.fulfill({json:discountRules[0]});
+    }
+    return route.fulfill({json:discountRules});
    }
    if(url.pathname==='/api/shop-settings')return route.fulfill({json:settings});
    if(url.pathname==='/api/admin/catalogue-image'){
@@ -67,8 +77,10 @@ try{
    if(url.pathname==='/api/shop-catalogue')return route.fulfill({json:published?[{id:5,available:false},main,option]:[]});
    if(url.pathname==='/api/ordering/catalogue')return route.fulfill({json:[main,option]});
    if(url.pathname==='/api/ordering/estimate'){
-    const {items,delivery}=route.request().postDataJSON();
+    const {items,delivery,discount_code}=route.request().postDataJSON();
     assert.equal(delivery,'none');assert.deepEqual(items,[{product_id:1002,quantity:1}]);
+    if(discount_code&&discount_code!=='TEST10')return route.fulfill({status:409,json:{error:'discount_unavailable'}});
+    if(discount_code)return route.fulfill({json:{items:[{name:option.name,quantity:1,amount_cents:8100,quote_required:false}],shipping_cents:0,subtotal_cents:8100,discount_cents:1000,discount_code,total_cents:7100}});
     return route.fulfill({json:{items:[{name:option.name,quantity:1,amount_cents:8100,quote_required:false}],shipping_cents:0,total_cents:8100}});
    }
    if(url.pathname==='/api/config')return route.fulfill({json:{}});
@@ -102,6 +114,15 @@ try{
    await page.getByRole('button',{name:'Save business settings',exact:true}).click();
    await page.getByText('Business settings saved.',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   if(process.env.NETBUD_VERIFY_DISCOUNTS==='true'){
+    await page.getByText('Discount codes',{exact:true}).click();
+    await page.getByRole('button',{name:'New discount code',exact:true}).click();
+    await page.getByLabel('Code',{exact:true}).fill('TEST10');
+    await page.getByLabel('Amount or percentage',{exact:true}).fill('10');
+    await page.getByLabel('Active',{exact:true}).check();
+    await page.getByRole('button',{name:'Save discount',exact:true}).click();
+    await page.getByText('Discount saved.',{exact:true}).waitFor();
+   }
   }
   await page.goto(origin+'/shop/');
   if(process.env.NETBUD_VERIFY_BUSINESS==='true')await page.locator('.site-footer').getByText('Saturday by appointment',{exact:true}).waitFor();
@@ -114,6 +135,18 @@ try{
   await page.getByRole('link',{name:'Add to Cart',exact:true}).click();
   await page.getByText(option.name,{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('netbud-quote-basket-v1'))),[{id:1002,quantity:1}]);
+  if(process.env.NETBUD_VERIFY_DISCOUNTS==='true'){
+   await page.getByText('Have a discount code?',{exact:true}).click();
+   await page.getByLabel('Discount code',{exact:true}).fill('UNKNOWN');
+   await page.getByRole('button',{name:'Apply code',exact:true}).click();
+   await page.getByText('This discount does not apply to the current basket.',{exact:true}).waitFor();
+   await page.getByLabel('Discount code',{exact:true}).fill('test10');
+   await page.getByRole('button',{name:'Apply code',exact:true}).click();
+   await page.getByText('Discount (TEST10)',{exact:true}).waitFor();
+   assert.match(await page.locator('.total-row.grand').innerText(),/71\.00/);
+   await page.getByRole('button',{name:'Remove code',exact:true}).click();
+   await page.getByText('Discount removed.',{exact:true}).waitFor();
+  }
   assert.equal(await page.locator('#delivery-section').isVisible(),false);
   await page.evaluate(()=>localStorage.setItem('netbud-quote-basket-v1',JSON.stringify([{id:1002,quantity:1},{id:5,quantity:1}])));
   await page.reload();

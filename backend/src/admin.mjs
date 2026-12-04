@@ -82,6 +82,21 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(200,await repo.rpc('netbud_owner_business',{p_actor:identity.id,p_action:'save',p_data:data}));
   }
  }
+ if(path==='/api/admin/discounts'&&media){
+  if(request.method==='GET')return reply(200,await repo.rpc('netbud_owner_discounts',{p_actor:identity.id,p_action:'list'}));
+  if(request.method==='POST'){
+   const data=await body();
+   keys(data,['id','revision','code','kind','value','minimum_cents','product_ids','starts_at','expires_at','maximum_uses','customer_limit','enabled']);
+   if(data.id!==null){uuid(data.id);if(!Number.isSafeInteger(data.revision))fail(400,'invalid_input');}
+   text(data.code,3,24);
+   if(!['amount','percent'].includes(data.kind)||typeof data.enabled!=='boolean'||
+    !Number.isSafeInteger(data.value)||!Number.isSafeInteger(data.minimum_cents)||
+    ![data.maximum_uses,data.customer_limit].every(v=>v===null||Number.isSafeInteger(v))||
+    ![data.starts_at,data.expires_at].every(v=>v===null||(typeof v==='string'&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.000Z$/.test(v)&&!Number.isNaN(Date.parse(v))))||
+    !Array.isArray(data.product_ids)||data.product_ids.length>300||!data.product_ids.every(p=>Number.isSafeInteger(p)&&p>0&&p<2147483647))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_discounts',{p_actor:identity.id,p_action:'save',p_data:data}));
+  }
+ }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
   const query=Object.fromEntries(u.searchParams);keys(query,['kind','from','to','page']);

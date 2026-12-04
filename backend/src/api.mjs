@@ -1,4 +1,4 @@
-import {ApiError,fail,keys,uuid,validateOrder,digest,networkKey} from './core.mjs';
+import {ApiError,fail,keys,uuid,validateOrder,digest,networkKey,discountCode} from './core.mjs';
 // Fetch-compatible core for a future Pages Function. No production route is installed in Phase B.
 export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tracking=null,admin=null,botGuard=null,allowEmail,testOnly=true,customerAuth=null,media=null,log=()=>{}}) {
   return async function handle(request,networkIdentity) {
@@ -37,12 +37,15 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
       }
       if(path==='/api/test/catalogue'&&request.method==='GET')return reply(200,await repo.rpc('netbud_catalogue'));
       if(path==='/api/test/estimate'&&request.method==='POST'){
-        const data=await body();keys(data,['items','delivery']);
+        const data=await body();keys(data,['items','delivery',...(!testOnly?['discount_code']:[])]);
         const checked=validateOrder({customer:{name:'Test',email:'preview@example.test',phone:'0000000000'},items:data.items,delivery:data.delivery,...(data.delivery==='shipping'?{address:{line1:'Test',suburb:'Test',state:'NSW',postcode:'2150',country:'AU'}}:{})});
-        return reply(200,await repo.rpc('netbud_estimate',{p_items:checked.items,p_delivery:checked.delivery}));
+        const args={p_items:checked.items,p_delivery:checked.delivery};
+        if(data.discount_code!==undefined)return reply(200,await repo.rpc('netbud_discount_estimate',{...args,p_code:discountCode(data.discount_code)}));
+        return reply(200,await repo.rpc('netbud_estimate',args));
       }
       if(path==='/api/test/orders'&&request.method==='POST') {
         const input=validateOrder(await body(),allowEmail,!testOnly), id=uuid(request.headers.get('idempotency-key'));
+        if(testOnly&&input.discount_code)fail(400,'invalid_input');
         const customer=!testOnly&&customerAuth?await customerAuth.identity(request):null;
         if(!testOnly&&(!customer||customer.email!==input.customer.email))fail(401,'email_verification_required');
         const args={p_body:input,p_key:id,p_hash:await digest(JSON.stringify(input))};

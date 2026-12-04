@@ -84,6 +84,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    if(destination==='checkout/index.html')text=text.replace('<script src=', '<script src="/checkout/customer.js" defer></script><script src=');
    if(destination==='checkout/index.html'){
     text=text.replace('Guest checkout · NetBud development','Secure checkout · NetBud').replace('Development preview','Your NetBud order')
+     .replace('<details id="discount-panel" hidden>','<details id="discount-panel">')
      .replace('Test orders only. Use fictional details and an email ending in .test. No payment is taken and no email is sent.','Review your order and delivery details. Payment is taken separately through Stripe.')
      .replace('Uses NetBud’s existing quote-basket format. The editor below changes only your local development basket.','Choose products and services for your business.').replace('<details><summary>Bring a basket','<details hidden><summary>Bring a basket')
      .replace('Email (test address)','Email address').replace('placeholder="customer@example.test"','placeholder="you@example.com"')
