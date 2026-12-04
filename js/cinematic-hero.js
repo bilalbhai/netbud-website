@@ -53,8 +53,14 @@ document.addEventListener('DOMContentLoaded', () => {
       hero.dataset.renderedFrame = '1';
       return;
     }
-    const closest = cache.has(frame) ? frame : [...cache.keys()].reduce((best, n) =>
-      Math.abs(n - frame) < Math.abs(best - frame) ? n : best, painted);
+    // Only advance from the last painted frame toward the current scroll target.
+    // A prefetched frame beyond the target can otherwise flash before it belongs.
+    const lower = Math.min(painted, frame);
+    const upper = Math.max(painted, frame);
+    let closest = painted;
+    for (const n of cache.keys()) {
+      if (n >= lower && n <= upper && Math.abs(n - frame) < Math.abs(closest - frame)) closest = n;
+    }
     const bitmap = cache.get(closest);
     if (!bitmap || (!dirty && painted === closest)) return;
     const width = Math.min(bitmap.width, Math.max(1, Math.round(art.clientWidth * Math.min(devicePixelRatio || 1, 2))));
@@ -108,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     draw();
     if (scrollY < start - innerHeight || scrollY > start + distance + innerHeight) return;
     const sequence = frame === 1 ? [2, 5] : frame === count ? [count, count - 1] :
-      [frame, frame + direction * 2, frame - direction * 2, frame + direction * 5];
+      [frame, frame + direction, frame + direction * 2, frame - direction * 2];
     for (const [n, request] of pending) if (Math.abs(n - frame) > 12) request.abort();
     for (const n of sequence) {
       if (pending.size >= 3) break;
