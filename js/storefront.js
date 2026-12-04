@@ -83,5 +83,9 @@
       update();
     })
     .catch(() => update());
+  fetch('/api/shop-settings',{credentials:'same-origin',cache:'no-store'})
+    .then(response=>response.ok?response.json():null)
+    .then(settings=>{if(settings)window.NetBud?.refreshPublicBusiness?.(settings);})
+    .catch(()=>{});
   update();
 })();

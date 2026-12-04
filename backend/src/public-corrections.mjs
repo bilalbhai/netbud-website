@@ -25,6 +25,37 @@ export function correctMain(text){
   .replace("updateCanonical(safeSiteUrl()+'/shop/'+product.slug+'.html');","updateCanonical(safeSiteUrl()+productHref(product));")
   .replace("'From ' + escapeHtml(formatCurrency(price))", "(product.managedFixed ? '' : 'From ') + escapeHtml(formatCurrency(price))")
   .replace("    formatCurrency: formatCurrency,",`    formatCurrency: formatCurrency,
+    refreshPublicBusiness: function (settings) {
+      if(settings.contact_email){
+        config.contactEmail=settings.contact_email;
+        document.querySelectorAll('[data-contact-email]').forEach(function(link){link.textContent=settings.contact_email;link.href='mailto:'+settings.contact_email;});
+      }
+      if(settings.contact_phone){
+        config.phoneNumber=config.phoneDisplay=settings.contact_phone;
+        document.querySelectorAll('[data-contact-phone]').forEach(function(link){link.textContent=settings.contact_phone;link.href='tel:'+settings.contact_phone;});
+      }
+      if(settings.whatsapp){
+        config.whatsappNumber=settings.whatsapp;
+        document.querySelectorAll('.whatsapp-float').forEach(function(link){link.href=whatsappUrl();});
+      }
+      var footer=document.querySelector('.site-footer');
+      if(!footer)return;
+      if(settings.hours&&!footer.querySelector('[data-business-hours]')){
+        var hours=document.createElement('p');hours.dataset.businessHours='';
+        hours.textContent=settings.hours;footer.querySelector('.footer-brand')?.append(hours);
+      }
+      ['instagram','facebook','linkedin'].forEach(function(name){
+        var url=settings.socials?.[name],links=footer.querySelector('.social-links');
+        if(!url||!links)return;
+        var label='NetBud on '+name[0].toUpperCase()+name.slice(1);
+        var link=links.querySelector('[aria-label="'+label+'"]');
+        if(!link){
+          link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';
+          link.setAttribute('aria-label',label);link.innerHTML=icon(name);links.append(link);
+        }
+        link.href=url;
+      });
+    },
     refreshPublishedCatalogue: function () {
       loadCart();
       updateCartCount();

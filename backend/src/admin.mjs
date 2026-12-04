@@ -68,6 +68,20 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(201,await media.upload(request));
   }
  }
+ if(path==='/api/admin/business-settings'&&media){
+  if(request.method==='GET')return reply(200,await repo.rpc('netbud_owner_business',{p_actor:identity.id,p_action:'get'}));
+  if(request.method==='POST'){
+   const data=await body();
+   keys(data,['revision','shipping_cents','free_shipping_cents','shipping_enabled','pickup_enabled','pickup_label','contact_email','contact_phone','whatsapp','hours','socials']);
+   if(!Number.isSafeInteger(data.revision)||!Number.isSafeInteger(data.shipping_cents)||
+      !(data.free_shipping_cents===null||Number.isSafeInteger(data.free_shipping_cents))||
+      typeof data.shipping_enabled!=='boolean'||typeof data.pickup_enabled!=='boolean')fail(400,'invalid_input');
+   for(const name of ['pickup_label','contact_email','contact_phone','whatsapp','hours'])if(typeof data[name]!=='string')fail(400,'invalid_input');
+   keys(data.socials,['instagram','facebook','linkedin']);
+   if(Object.values(data.socials).some(value=>typeof value!=='string'))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_business',{p_actor:identity.id,p_action:'save',p_data:data}));
+  }
+ }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
   const query=Object.fromEntries(u.searchParams);keys(query,['kind','from','to','page']);

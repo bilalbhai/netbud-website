@@ -25,14 +25,14 @@ else{input=el(['scope','message','note','notes','milestones','manifest'].include
 input.id='f-'+key;if(key==='dispute')input.onchange=()=>{const d=detail?.stripe_live?.disputes?.find(d=>d.dispute_id===input.value),field=$('f-event_reference');if(field)field.value=d?.history.at(-1)?.event_id||'';};if(key==='event_reference'){input.readOnly=true;const selected=$('f-dispute')?.value,d=detail?.stripe_live?.disputes?.find(d=>d.dispute_id===selected);input.value=d?.history.at(-1)?.event_id||'';}if(!['shipment_items','milestones','tracking','dispatch_date','notes','shipment_id','active','pickup_confirmed','hold'].includes(key))input.required=true;}}
 async function act(fn){if(busy)return;busy=true;$('save').disabled=true;try{await fn();}catch(e){say(e.message);}finally{busy=false;$('save').disabled=false;}}
 function configure(){const owner=session.role==='owner',support=session.role==='support';$('role').textContent='Synthetic '+session.role;if($('customers-tab'))$('customers-tab').hidden=!owner;$('reports-tab').hidden=!owner;$('staff-tab').hidden=!owner;$('export').hidden=!owner;$('enquiries-tab').hidden=!allowed('enquiries',support);$('orders-tab').hidden=!allowed('orders');$('sort').disabled=!owner;$('action').replaceChildren();const actions=owner?Object.keys(config).filter(action=>action!=='dispute_review'||session.livePaymentsEnabled):session.role==='fulfilment'?['note','shipment']:support?['note','draft_email','request_artwork','order_update','tracking_details','enquiry_status']:['note'];for(const a of actions.filter(a=>allowed(a)&&(a==='enquiry_status'?allowed('enquiries',support):allowed('orders')))){const o=el('option',labels[a],$('action'));o.value=a;}fields();}
-const viewTitles={overview:'Overview',orders:'Orders',catalogue:'Products & Services',customers:'Customers',enquiries:'Enquiries',reports:'Analytics & Reports',staff:'Staff & Access',notifications:'Email delivery history',templates:'Email templates'};
+const viewTitles={overview:'Overview',orders:'Orders',catalogue:'Products & Services',business:'Business Settings',customers:'Customers',enquiries:'Enquiries',reports:'Analytics & Reports',staff:'Staff & Access',notifications:'Email delivery history',templates:'Email templates'};
 function allowed(permission,fallback=true){
  return session.role==='owner'||(Array.isArray(session.capabilities)?session.capabilities.includes(permission):fallback);
 }
 function canOpen(name){
  if(name==='overview')return true;
  if(name==='orders')return allowed('orders');
- if(['catalogue','templates'].includes(name)&&document.body.dataset.production!=='true')return false;
+ if(['catalogue','business','templates'].includes(name)&&document.body.dataset.production!=='true')return false;
  if(name==='enquiries')return allowed('enquiries',session.role==='support');
  return session.role==='owner'&&Object.hasOwn(viewTitles,name);
 }
@@ -75,6 +75,10 @@ async function go(name,mailFilters){
  if(view==='catalogue'){
   const {showCatalogueManagement}=await import('/admin/catalogue-management.js');
   await showCatalogueManagement({container:$('table'),api});return;
+ }
+ if(view==='business'){
+  const {showBusinessSettings}=await import('/admin/business-settings.js');
+  await showBusinessSettings({container:$('table'),api});return;
  }
  if(view==='staff'&&document.body.dataset.production==='true'){
   const {showStaffManagement}=await import('/admin/staff-management.js');
@@ -197,6 +201,7 @@ async function enter(){
  if(session.role==='owner')staff=await api('staff');
  configure();
  $('catalogue-tab').hidden=session.role!=='owner'||document.body.dataset.production!=='true';
+ $('business-tab').hidden=$('catalogue-tab').hidden;
  $('notifications-tab').hidden=session.role!=='owner';
  $('templates-tab').hidden=session.role!=='owner'||document.body.dataset.production!=='true';
  $('staff-identity').textContent=session.email||'';

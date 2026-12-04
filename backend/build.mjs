@@ -38,7 +38,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  }
  const appFiles={'checkout/index.html':'checkout.html','checkout/checkout.js':'checkout.js','checkout/checkout.css':'checkout.css','track/index.html':'tracking.html','track/tracking.js':'tracking.js','admin/index.html':'admin.html','admin/admin.js':'admin.js','admin/admin.css':'admin.css','admin/staff-auth.js':'staff-auth.js','checkout/staging-bot.js':'staging-bot.js','admin/payments/index.html':'sandbox-payments.html','admin/payments.js':'sandbox-payments.js','payment/index.html':'payment.html','payment/success/index.html':'payment.html','payment/cancel/index.html':'payment.html','payment/payment.js':'payment.js'};
  if(environment==='production'){appFiles['admin/staff-management.js']='staff-management.js';appFiles['admin/mail-template-editor.js']='mail-template-editor.js';appFiles['admin/mail-template-format.js']='mail-template-format.js';delete appFiles['admin/payments/index.html'];delete appFiles['admin/payments.js'];appFiles['admin/setup/index.html']='production-setup.html';appFiles['admin/setup/setup.js']='production-setup.js';appFiles['admin/setup/login.css']='production-email.css';appFiles['account/index.html']='customer-account.html';appFiles['account/account.js']='customer-account.js';appFiles['account/account.css']='customer-account.css';appFiles['account/privacy/index.html']='customer-privacy.html';appFiles['checkout/customer.js']='customer-checkout.js';appFiles['payment/payment.js']='customer-payments.js';for(const dest of ['payment/index.html','payment/success/index.html','payment/cancel/index.html'])appFiles[dest]='customer-payment.html';}
- if(environment==='production')appFiles['admin/catalogue-management.js']='catalogue-management.js';
+ if(environment==='production'){appFiles['admin/catalogue-management.js']='catalogue-management.js';appFiles['admin/business-settings.js']='business-settings.js';}
  if(environment==='production'){appFiles['account/profile-validation.js']='customer-profile-validation.js';appFiles['account/phone-input.js']='phone-input.js';appFiles['images/au-flag.svg']='au-flag.svg';appFiles['account/dashboard.js']='customer-dashboard.js';appFiles['account/experience.css']='customer-experience.css';appFiles['js/session-intro.js']='session-intro.js';appFiles['js/public-arrival.js']='public-arrival.js';appFiles['css/public-theme.css']='public-theme.css';}
  if(environment==='production'){
   const script=await readFile(path.join(root,'js/storefront.js'));
@@ -79,7 +79,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
    text=text.replaceAll('Recorded locally: ','Recorded in staging: ').replaceAll('Synthetic local session','Staff session');
   }
   if(environment==='production'){
-   if(destination==='checkout/checkout.js')text=text.replace("catalogue=await api('catalogue');","catalogue=(await api('catalogue')).filter(p=>p.id!==21);");
+   if(destination==='checkout/checkout.js')text=text.replace("catalogue=rows;","catalogue=rows.filter(p=>p.id!==21);");
    if(destination==='account/index.html'||destination==='checkout/index.html')text=text.replace('<script src=', '<script src="/payment/payment.js" defer></script><script src=');
    if(destination==='checkout/index.html')text=text.replace('<script src=', '<script src="/checkout/customer.js" defer></script><script src=');
    if(destination==='checkout/index.html'){

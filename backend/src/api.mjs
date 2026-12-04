@@ -27,6 +27,7 @@ export function createApi({repo,authenticate,origin,rateSecret,enabled=false,tra
       if(path.startsWith('/api/test/tracking/')&&tracking)return await tracking({request,body,network:networkIdentity,reply});
       if(media&&request.method==='GET'){
         if(path==='/api/shop-catalogue')return reply(200,await repo.rpc('netbud_catalogue_display'));
+        if(path==='/api/shop-settings')return reply(200,await repo.rpc('netbud_public_business'));
         const image=/^\/api\/shop-images\/([^/]+)$/.exec(path);
         if(image){
           const id=uuid(image[1]);

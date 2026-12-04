@@ -1,6 +1,6 @@
 # NetBud owner dashboard implementation checklist
 
-The original and follow-up briefs remain the acceptance checklist. **Development paused at the owner's request after the staff access release.** Current production serves commit `44d9dc1`, Pages deployment `d18c9e5d` at [NetBud Admin](https://www.netbud.com.au/admin/). The private notification worker remains on version `91cde613-21de-45cb-b552-995096aad144`.
+The original and follow-up briefs remain the acceptance checklist. Current production serves commit `af41af1`, Pages deployment `070bcf70` at [NetBud Admin](https://www.netbud.com.au/admin/). The private notification worker remains on version `91cde613-21de-45cb-b552-995096aad144`.
 
 ## Implementation state
 
@@ -14,7 +14,7 @@ The original and follow-up briefs remain the acceptance checklist. **Development
 | B | Existing staff lifecycle and activity | Yes | Yes | Yes | Yes | Owner can edit display name and base role, suspend, reactivate, revoke NetBud sessions, remove staff access and view recent audited employee actions. Removing staff access retains the linked Auth identity and business history. |
 | B | Staff invitations, custom roles and individual permissions | Yes | Yes | Synthetic plus hosted access checks | Yes | The owner creates and privately shares an expiring invitation. Acceptance requires a verified matching email, the bound Auth identity where one exists, and fresh TOTP/AAL2. Custom roles and per-person checkboxes narrow existing role permissions. Permission checks also run in the database. A real staff invitation has yet to be exercised end to end. |
 | B | Safe permanent staff identity deletion | No | No | No | No | Define how to handle identities also used by customers before adding any destructive operation. Preserve order and audit history. Existing staff access can already be removed and sessions revoked. |
-| C | Products and services authoring and publication | No | No | No | No | Build owner-managed entries and publication while keeping the public shop and server catalogue in sync. Cover media, options, eligibility, pricing, drafts, publication and archiving. |
+| C | Products and services authoring and publication | Yes | Yes | Synthetic plus hosted access checks | Yes | Products & Services supports descriptions, categories, uploads and previews, prices, fixed/quoted listings, named variations, drafts, publication, disabling and archiving. Published entries use the same price and availability records as new checkout estimates and orders. The two existing NFC designs retain their separate artwork flows and cannot receive variants yet. Homepage Preview retains its dedicated A$50 workflow. Live authenticated image upload has not been exercised. |
 | D | Discounts, shipping and public business settings | No | No | No | No | Change estimate, order creation and payment reservation together so totals use the same authoritative rules. Preserve existing prices, shipping and preview credit. |
 | E | Manual orders | No | No | No | No | Reuse atomic order references, existing customer and address validation, authoritative basket pricing and idempotent order creation. |
 | E | Full quotation builder | Partial | Partial | Existing workflow | Existing workflow | Existing order-linked quotes. Multi-item drafts, terms, customer acceptance and rejection, and review of credit behaviour remain. |
@@ -23,7 +23,7 @@ The original and follow-up briefs remain the acceptance checklist. **Development
 
 ## Resume point
 
-Resume Group C from `44d9dc1` and this checkpoint when the owner unpauses dashboard work. Catalogue work stopped after reading the existing product schema, production packaging, storefront and checkout connections. No catalogue changes were started. Next, connect owner-managed drafts and publication to the same authoritative product rows used by the storefront and checkout. Keep the pending real staff onboarding check and safe identity deletion in Group B, then continue Groups D–G from the table.
+Continue Group D from catalogue release `af41af1`. Keep estimate and order creation on the same server-side business rules and extend the existing payment safeguards for any discount. Continue Groups E–G from the table and retain the pending real staff onboarding check and safe identity deletion.
 
 ## Release evidence
 
@@ -32,6 +32,8 @@ Resume Group C from `44d9dc1` and this checkpoint when the owner unpauses dashbo
 - `1609d18` / `f344f384` added customer-linked email history and safe milestone retries.
 - `13476e8` / `f3e49581` records email subjects and sanitised failure reasons for new non-OTP dispatch attempts.
 - `44d9dc1` / `d18c9e5d` released secure staff invitations and granular permissions. Production Supabase applied `staff_custom_roles` and `staff_secure_invites`. Hosted read-only checks verified existing owner access, RLS on both new tables, restricted staff RPCs and revoked direct access to the superseded RPCs.
+- `af41af1` / `070bcf70` released the catalogue editor and published storefront projection. The production catalogue fingerprint matched before and after the migration. The live public catalogue returned 18 entries, unauthenticated admin access returned 401, and a non-public media URL returned 404. The live NFC Business Card shipping estimate remained A$70.94, including A$14.95 shipping. The homepage matched the previous deployment byte for byte.
+- Catalogue release passed **25 automated checks** across catalogue, staff access and checkout. Mocked Chrome tests passed at **375, 768 and 1440 px** for image selection and upload, draft preview, publication, variant selection, checkout and removal of unavailable basket items. The customer-checkout tests now use a valid fictional Australian phone fixture to exercise production contact validation.
 - The staff release passed **38 targeted automated checks** across staff authentication, database permissions, sessions and admin regression coverage. Synthetic browser checks passed at **375, 768 and 1440 px**, including the invitation, role and individual-permission controls. The earlier dashboard release passed **85** consolidated checks and **27** overlapping email and notification checks.
 - The live dashboard HTML and staff JavaScript matched the reviewed artifact. Anonymous requests to the admin session, staff permissions, staff invitations and staff session endpoints returned **HTTP 401** with `Cache-Control: no-store`. The homepage matched the previous release byte for byte.
 - No real invitation, customer or owner test email, production test order or live payment was created. Hosted verification did not exercise authenticated staff enrolment or actual email delivery.

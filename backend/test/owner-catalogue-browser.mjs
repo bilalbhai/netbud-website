@@ -28,6 +28,8 @@ try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});
   let ownerRows=[],published=false;
+  let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
+   pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());
@@ -35,6 +37,15 @@ try{
    if(url.pathname==='/admin/staff-auth.js')return route.fulfill({contentType:'application/javascript',body:'window.NetBudStaff={accessToken:async()=>null,token:()=>null,bind:(ready)=>ready(),logout:async()=>{}};'});
    if(url.pathname==='/api/admin/session')return route.fulfill({json:{role:'owner',email:'owner@example.test'}});
    if(url.pathname==='/api/admin/staff')return route.fulfill({json:[]});
+   if(url.pathname==='/api/admin/business-settings'){
+    if(route.request().method()==='POST'){
+     const input=route.request().postDataJSON();
+     assert.equal(input.shipping_cents,1295);assert.equal(input.free_shipping_cents,7500);
+     settings={...input,revision:settings.revision+1};
+    }
+    return route.fulfill({json:settings});
+   }
+   if(url.pathname==='/api/shop-settings')return route.fulfill({json:settings});
    if(url.pathname==='/api/admin/catalogue-image'){
     if(route.request().method()==='GET')return route.fulfill({contentType:'image/webp',body:testImage});
     assert.equal(route.request().headers()['content-type'],'image/webp');
@@ -81,7 +92,19 @@ try{
   await page.getByRole('button',{name:'Publish',exact:true}).click();
   await page.getByText('Product is published.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  if(process.env.NETBUD_VERIFY_BUSINESS==='true'){
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.getByRole('button',{name:'Business Settings',exact:true}).click();
+   await page.getByLabel('Shipping charge (AUD)',{exact:true}).fill('12.95');
+   await page.getByLabel('Free shipping from (AUD)',{exact:true}).fill('75');
+   await page.getByLabel('Business hours',{exact:true}).fill('Saturday by appointment');
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Save business settings',exact:true}).click();
+   await page.getByText('Business settings saved.',{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
   await page.goto(origin+'/shop/');
+  if(process.env.NETBUD_VERIFY_BUSINESS==='true')await page.locator('.site-footer').getByText('Saturday by appointment',{exact:true}).waitFor();
   const card=page.locator('[data-product-id="1001"]');
   await card.getByRole('link',{name:'Choose options'}).click();
   await page.getByRole('heading',{name:draft.name,exact:true}).waitFor();
