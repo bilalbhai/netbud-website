@@ -5,7 +5,7 @@
   const stage = hero.querySelector('.cinematic-stage');
   const art = hero.querySelector('.cinematic-art');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const desktop = matchMedia('(min-width: 1025px) and (min-height: 581px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
+  const desktop = matchMedia('(min-width: 900px) and (min-height: 581px) and (hover: hover) and (pointer: fine)');
   const connection = navigator.connection;
   const header = document.querySelector('#site-header');
   const skip = hero.querySelector('.cinematic-skip');
