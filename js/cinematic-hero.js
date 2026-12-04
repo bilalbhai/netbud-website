@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
   const count = 300, openingHold = 22;
-  const splitFrame = 125, openingDistance = 120;
+  const splitFrame = 125, openingDistance = 240;
   const openingAnchors = [splitFrame, 28, 48, 68, 88, 108];
   const lookahead = 24, trailing = 24, fetchLimit = 6, decodeLimit = 2;
   const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
