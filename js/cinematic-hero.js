@@ -12,6 +12,8 @@
   const small = matchMedia('(max-width: 820px), (max-height: 580px)');
   const connection = navigator.connection;
   const header = document.querySelector('#site-header');
+  const skip = hero.querySelector('.cinematic-skip');
+  const services = document.getElementById('services');
   const count = 300;
   const cache = new Map(), pending = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
@@ -26,8 +28,12 @@
     const offset = header?.getBoundingClientRect().height || 0;
     hero.style.setProperty('--hero-header', offset + 'px');
     const heroTop = hero.getBoundingClientRect().top + scrollY;
+    const stageHeight = stage.offsetHeight;
+    // Triple the original scroll range after accounting for the actual pinned stage and header.
+    hero.style.setProperty('--hero-stage-height', stageHeight + 'px');
+    hero.style.setProperty('--hero-offset-loss', Math.max(0, offset - heroTop) + 'px');
     start = Math.max(0, heroTop - offset);
-    distance = Math.max(1, heroTop + hero.offsetHeight - stage.offsetHeight - offset - start);
+    distance = Math.max(1, heroTop + hero.offsetHeight - stageHeight - offset - start);
     dirty = true;
     schedule();
   }
@@ -122,6 +128,13 @@
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', reset, { passive: true });
   addEventListener('load', measure, { once: true });
+  skip?.addEventListener('click', event => {
+    if (!services || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (location.hash !== '#services') history.pushState(null, '', '#services');
+    services.focus({ preventScroll: true });
+    services.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
   motion.addEventListener('change', reset);
   small.addEventListener('change', reset);
   connection?.addEventListener('change', reset);
