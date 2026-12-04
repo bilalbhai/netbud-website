@@ -180,7 +180,8 @@ try {
       await page.waitForFunction(() => location.hash === '#services' && document.activeElement?.id === 'services');
       await page.setViewportSize({ width: 820, height: 900 });
       await page.waitForFunction(() => !document.querySelector('[data-cinematic-hero] canvas'));
-      await page.waitForFunction(() => performance.getEntriesByName(location.origin + '/images/hero-animation/v1/mobile/frame_0300.webp').length > 0);
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some(entry =>
+        new URL(entry.name).pathname === '/images/hero-animation/v1/mobile/frame_0300.webp'));
       const switched = requests.length;
       await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
       await page.waitForTimeout(200);
