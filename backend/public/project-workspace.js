@@ -16,7 +16,7 @@ function check(parent,label,checked){
  wrap.append(document.createTextNode(label));return input;
 }
 
-export async function showProjectWorkspace({container,api,date,viewOrder,kind}){
+export async function showProjectWorkspace({container,api,date,viewOrder,compose,kind}){
  container.replaceChildren();
  const filter=field(container,kind==='projects'?'Find website projects':'Find artwork jobs','input',{type:'search',maxLength:120});
  const status=add(container,'p',null,{role:'status'});
@@ -60,6 +60,7 @@ export async function showProjectWorkspace({container,api,date,viewOrder,kind}){
     });
     continue;
    }
+   add(panel,'button','Email project customer',{type:'button'}).onclick=()=>compose(rec.order_id,'NetBud · Project '+rec.reference);
    for(const feedback of rec.feedback||[]){
     add(panel,'p','Customer feedback · '+date(feedback.created_at));
     add(panel,'p',feedback.feedback);

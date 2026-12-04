@@ -131,8 +131,9 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'attention'}));
   }
   const validDate=value=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value||'')&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
-  if(params.view!=='analytics'||!validDate(params.from)||!validDate(params.to)||params.to<params.from||Date.parse(params.to)-Date.parse(params.from)>366*86400000)
+  if(!['analytics','projects'].includes(params.view)||!validDate(params.from)||!validDate(params.to)||params.to<params.from||Date.parse(params.to)-Date.parse(params.from)>366*86400000)
    fail(400,'invalid_input');
+  if(params.view==='projects')return reply(200,await repo.rpc('netbud_owner_project_reporting',{p_actor:identity.id,p_from:params.from,p_to:params.to}));
   return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'analytics',p_from:params.from,p_to:params.to}));
  }
  if(path==='/api/admin/quote-proposals'&&media){

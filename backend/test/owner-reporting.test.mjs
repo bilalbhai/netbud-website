@@ -60,3 +60,23 @@ test('the attention queue groups live order review and notification failures and
  assert.equal(data.rows.every(row=>row.record_id===live.id),true);
  assert.equal(JSON.stringify(data).includes('queue@example.test'),false);
 });
+
+test('website project reporting uses order dates and reports current stages without counting homepage previews or test orders',async t=>{
+ const {db,repo}=await fixtures(t);
+ await db.exec('create table netbud.website_projects(order_id uuid primary key,stage text); create table netbud.catalogue_editor(product_id integer,published jsonb);');
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261204024735_owner_project_reporting.sql',import.meta.url),'utf8'));
+ const seed=async(label,when,stage,excluded)=>{
+  const row=await repo.rpc('netbud_create',{p_body:order(label+'@example.test'),p_key:crypto.randomUUID(),p_hash:'project-report-fixture'});
+  await db.query('update netbud.orders set created_at=$1,test_only=$2 where id=$3',[when,excluded==='test',row.id]);
+  await db.query('insert into netbud.website_projects values($1,$2)',[row.id,stage]);
+  if(excluded==='preview')await db.query('insert into netbud.homepage_previews values($1)',[row.id]);
+ };
+ await seed('live','2026-11-30T13:00:00Z','design');
+ await seed('live-second','2026-12-01T12:59:59Z','completed');
+ await seed('old','2026-11-30T12:59:59Z','build');
+ await seed('synthetic','2026-12-01T07:00:00Z','completed','test');
+ await seed('preview','2026-12-01T07:00:00Z','completed','preview');
+ const args={p_actor:actors.owner,p_from:'2026-12-01',p_to:'2026-12-01'};
+ assert.deepEqual(await repo.rpc('netbud_owner_project_reporting',args),{total:2,stages:{design:1,completed:1}});
+ await assert.rejects(repo.rpc('netbud_owner_project_reporting',{...args,p_actor:actors.support}),{status:403});
+});

@@ -25,7 +25,7 @@ const main={...draft,id:1001,display:draft};
 const option={...main,id:1002,name:'Synthetic larger option',slug:'synthetic-larger-option',variant_of:1001,price_cents:8100};
 option.display={...draft,name:option.name,slug:option.slug,variant_of:1001,price_cents:8100};
 const quoteOrder={id:'a0000000-0000-4000-8000-000000000012',reference:'620221412',name:'Example Buyer',status:'received',total:0,received:0,
- date:'2026-12-01T11:00:00Z',delivery:'none',
+ date:'2026-12-01T11:00:00Z',delivery:'none',customer:{name:'Example Buyer',email:'client@example.test'},
  items:[{id:'a0000000-0000-4000-8000-000000000013',name:'Website design',qty:1,quantity:1,quote:'awaiting_quote'},
   {id:'a0000000-0000-4000-8000-000000000014',name:'Website content',qty:2,quantity:2,quote:'awaiting_quote'}]};
 try{
@@ -63,6 +63,8 @@ try{
     assert.deepEqual(route.request().postDataJSON(),{id:archivedStaff.user_id,confirm:'DELETE SIGN-IN'});
     return route.fulfill({json:{removed:true}});
    }
+   if(url.pathname==='/api/admin/reporting'&&url.searchParams.get('view')==='projects')
+    return route.fulfill({json:{total:2,stages:{design:1,client_review:1}}});
    if(url.pathname==='/api/admin/reporting'&&url.searchParams.get('view')==='analytics'){
     const from=url.searchParams.get('from');
     const data={sales:{orders:2,completed:1,booked_cents:14200,average_cents:7100,outstanding_cents:2000},
@@ -265,6 +267,8 @@ try{
    if(width<821)await page.locator('#owner-menu').click();
    await page.getByRole('button',{name:'Analytics & Reports',exact:true}).click();
    await page.getByRole('heading',{name:'Homepage Preview conversion',exact:true}).waitFor();
+   await page.getByRole('heading',{name:'Website projects',exact:true}).waitFor();
+   assert.match(await page.locator('.reporting-panel').filter({hasText:'Website projects ordered'}).innerText(),/Website projects ordered\s+2/);
    await page.locator('#table').getByLabel('From',{exact:true}).fill('2026-12-01');
    await page.locator('#table').getByLabel('To',{exact:true}).fill('2026-12-04');
    await page.getByRole('button',{name:'Apply dates',exact:true}).click();
@@ -295,6 +299,9 @@ try{
    page.once('dialog',dialog=>dialog.accept());
    await page.getByRole('button',{name:'Send saved quotation',exact:true}).click();
    await page.getByText('Quotation published. Customer notification queued.',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Email about this quotation',exact:true}).click();
+   assert.equal(await page.locator('#order-email-composer input').inputValue(),'NetBud · Quotation '+quoteOrder.reference+' v1');
+   assert.equal(await page.locator('#order-email-composer input').evaluate(input=>input===document.activeElement),true);
    await page.goto(origin+'/account/#payments');
    await page.getByRole('heading',{name:'Quotation 1 · $240.00',exact:true}).waitFor();
    await page.getByText('Terms',{exact:true}).click();
@@ -311,6 +318,8 @@ try{
    await search.getByRole('searchbox',{name:'Search NetBud',exact:true}).fill('buyer');
    await search.getByRole('button',{name:'Search',exact:true}).click();
    await search.getByRole('button',{name:'Open Example Buyer',exact:true}).click();
+   assert.equal(await page.getByRole('link',{name:'Open an email draft',exact:true}).getAttribute('href'),
+    'mailto:client@example.test?subject='+encodeURIComponent('NetBud · Your account'));
    await page.locator('#customer-detail').getByText('Edit customer contact details',{exact:true}).click();
    await page.getByLabel('First name',{exact:true}).fill('Updated');
    await page.getByRole('button',{name:'Save contact details',exact:true}).click();
@@ -345,6 +354,9 @@ try{
    page.once('dialog',dialog=>dialog.accept());
    await page.getByRole('button',{name:'Save project',exact:true}).click();
    await page.getByText('Project saved. Update queued.',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Email project customer',exact:true}).click();
+   await page.locator('#order-email-composer input:focus').waitFor();
+   assert.equal(await page.locator('#order-email-composer input').inputValue(),'NetBud · Project '+website.reference);
    if(width<821)await page.locator('#owner-menu').click();
    await page.locator('#artwork-tab').click();
    await page.getByText(artwork.reference+' · '+artwork.product+' · '+artwork.customer,{exact:true}).click();

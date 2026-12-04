@@ -43,9 +43,13 @@ export async function showAnalytics({container,api}){
   try{
    if(from.value>to.value)throw Error('The start date must be on or before the end date.');
    if(Date.parse(to.value)-Date.parse(from.value)>366*86400000)throw Error('Select a date range of up to one year.');
-   const data=await api('reporting?'+new URLSearchParams({view:'analytics',from:from.value,to:to.value}));
+   const dates={from:from.value,to:to.value};
+   const [data,projects]=await Promise.all([
+    api('reporting?'+new URLSearchParams({view:'analytics',...dates})),
+    api('reporting?'+new URLSearchParams({view:'projects',...dates})).catch(()=>null)
+   ]);
    if(id!==request)return;
-   results.replaceChildren();display(results,data);status.textContent='Report updated.';
+   results.replaceChildren();display(results,data,projects);status.textContent='Report updated.';
   }catch(error){if(id===request)status.textContent=error.message;}
   finally{if(id===request)apply.disabled=false;}
  }
@@ -53,7 +57,7 @@ export async function showAnalytics({container,api}){
  await render();
 }
 
-function display(results,{sales,payments,customers,products,days,previews}){
+function display(results,{sales,payments,customers,products,days,previews},projects){
  const aud=cents=>money.format(cents/100);
  summary(results,'Orders and payments',[
   ['Orders',count.format(sales.orders)],['Completed',count.format(sales.completed)],['Booked sales',aud(sales.booked_cents)],
@@ -70,6 +74,12 @@ function display(results,{sales,payments,customers,products,days,previews}){
   ['Website quote accepted',count.format(previews.website_quotes_accepted)],['Website payment recorded',count.format(previews.website_payments_recorded)],
   ['Conversion to accepted quote',previews.paid?new Intl.NumberFormat('en-AU',{style:'percent',maximumFractionDigits:1}).format(previews.website_quotes_accepted/previews.paid):'—']
  ]);
+ if(projects){
+  const stages={brief:'Brief and requirements',design:'Design',build:'Build',client_review:'Client review',revisions:'Revisions',launched:'Launched',completed:'Completed'};
+  const panel=summary(results,'Website projects',[['Website projects ordered',count.format(projects.total)],
+   ...Object.entries(stages).map(([stage,label])=>[label,count.format(projects.stages[stage]||0)])]);
+  add(panel,'p','Current stages of website projects ordered in the selected dates. Homepage previews are counted separately.');
+ }else add(results,'p','Website project totals are temporarily unavailable.');
  const trend=add(results,'section',null,{className:'panel reporting-panel'});
  add(trend,'h2','Activity by day');
  const control=add(add(trend,'label','Measure'),'select',null,{ariaLabel:'Measure'});

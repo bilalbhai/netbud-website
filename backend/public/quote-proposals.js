@@ -8,7 +8,7 @@ function field(parent,label,tag,props){
  return add(add(parent,'label',label),tag,null,props);
 }
 
-export function mountQuoteProposals(parent,{api,date,order}){
+export function mountQuoteProposals(parent,{api,date,order,compose}){
  const items=(order.items||[]).filter(item=>item.quote&&item.quote!=='not_required');
  if(!items.length)return;
  const panel=add(parent,'details',null,{className:'panel'});
@@ -16,12 +16,12 @@ export function mountQuoteProposals(parent,{api,date,order}){
  panel.addEventListener('toggle',async()=>{
   if(!panel.open||panel.dataset.loaded)return;
   const section=add(panel,'div');panel.dataset.loaded='true';
-  try{await editor(section,{api,date,order,items});}
+  try{await editor(section,{api,date,order,items,compose});}
   catch(error){section.remove();delete panel.dataset.loaded;add(panel,'p',error.message);}
  });
 }
 
-async function editor(section,{api,date,order,items}){
+async function editor(section,{api,date,order,items,compose}){
  const order_id=order.id;
  const url='quote-proposals?'+new URLSearchParams({order_id});
  const create=add(section,'button','New quotation',{type:'button',disabled:!['received','accepted'].includes(order.status)});
@@ -47,6 +47,8 @@ async function editor(section,{api,date,order,items}){
    const detail=[proposal.published_total_cents===null?'':amount.format(proposal.published_total_cents/100),
     proposal.expires_at?'Valid until '+date(proposal.expires_at):''].filter(Boolean).join(' · ');
    add(copy,'p',detail);
+   if(proposal.status!=='draft'&&compose)
+    add(item,'button','Email about this quotation',{type:'button'}).onclick=()=>compose('NetBud · Quotation '+order.reference+' v'+proposal.version);
    if(proposal.status==='draft')add(item,'button','Edit draft',{type:'button'}).onclick=()=>open(proposal);
    if(['sent','rejected'].includes(proposal.status)&&['received','accepted'].includes(order.status))
     add(item,'button','Revise quotation',{type:'button'}).onclick=()=>open(null,proposal);
