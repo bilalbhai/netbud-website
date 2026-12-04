@@ -78,7 +78,10 @@ async function openHero(context) {
     const pathname = new URL(request.url()).pathname;
     if (pathname.startsWith(frames)) requests.push(pathname);
   });
-  await page.goto(origin + '/', { waitUntil: 'networkidle' });
+  const initialFrame = page.waitForResponse(response =>
+    new URL(response.url()).pathname.startsWith(frames) && response.ok());
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await (await initialFrame).finished();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => !document.querySelector('.brand-arrival') && !document.documentElement.classList.contains('brand-boot'));
   const reject = page.getByRole('button', { name: 'Reject cookies', exact: true });
