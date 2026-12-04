@@ -1,0 +1,37 @@
+# NetBud scroll-driven homepage hero
+
+The existing [NetBud homepage](https://www.netbud.com.au/) serves the original 300-frame visual story. A second 300-frame set is a smaller landscape derivative for phones and short displays. Both use the supplied ordering and composition. The desktop WebP files are byte-for-byte copies of the approved originals. All 300 inputs decoded at 1920 × 1080. The two supplied posters were confirmed to match frames 1 and 300 pixel for pixel, so those two frames double as the posters.
+
+## Assets and loading
+
+| Variant | Dimensions | Set size | Opening poster |
+|---|---:|---:|---:|
+| Desktop | 1920 × 1080 | 24,572,636 bytes | 120,490 bytes |
+| Mobile | 768 × 432 | 6,276,320 bytes | 33,418 bytes |
+
+The homepage prioritises the opening poster. The initial frame queue requests two nearby frames, then selects exact and nearby frames from the measured scroll position. It allows three active requests, closes evicted image bitmaps and preserves the last drawable frame if an image is late or unavailable. Cache limits are seven desktop bitmaps (about 55 MiB) and ten mobile bitmaps (about 13 MiB), excluding in-flight decoding, canvas and browser overhead. Canvas output caps pixel density at 2× and stays within the chosen asset resolution.
+
+The desktop scroll area occupies 250% of the small viewport height and the mobile area 175%. The stage uses native sticky positioning. Reduced motion displays the final artwork statically. Unsupported browsers, JavaScript failures and supported data-saving or 2G signals retain the lightweight static experience. The existing logo intro can still play once per browser session.
+
+## Performance and acceptance
+
+The Chromium suite passed at 360, 390, 430, 768, 1024, 1440 and 1920 px in portrait or desktop layout, as well as at 844 × 390 in landscape. It exercised initial poster and numbered frame rendering, forward and reverse scrubbing, stop behavior, rapid jumps, rotation, natural release into services, keyboard CTA navigation, a blocked frame, reduced motion and disabled JavaScript. It also checked the accessible headline, account and cart links and the separate NFC demonstration.
+
+Representative fresh-context loopback measurements, with external resources blocked and the previous production bundle measured using the same harness:
+
+| Viewport | Transfer before → after | Image requests before → after | LCP before → after | CLS before → after |
+|---|---:|---:|---:|---:|
+| 390 × 844 | 551 → 611 kB | 8 → 10 | 444 → 152 ms | 0.011 → 0.000 |
+| 1440 × 900 | 551 → 827 kB | 8 → 9 | 380 → 152 ms | 0.191 → 0.0001 |
+
+Three animation requests were made during initial load in each responsive scenario. The largest measured scroll jump settled on its exact target within 132 ms across the local runs on the final bundle. This is a lab frame-settling time. Field LCP, CLS and INP remain unmeasured. The existing production page has 8 px of document-level horizontal overflow at 360 px in this browser. The new hero stays within its container. Physical iOS Safari and Android Chrome devices were unavailable.
+
+The same suite passed on the production domain at 390 × 844 and 1440 × 900. One cold hosted run measured 284 kB transferred, 4.17 s LCP and zero CLS at the mobile viewport. The desktop run measured 500 kB transferred, 0.46 s LCP and 0.0001 CLS. The 2.5 s LCP target was exceeded in that mobile sample. The slowest tested frame jump settled within 418 ms across these hosted runs, including retrieval of uncached WebPs. Ten screenshots were captured from the live homepage and include the two endpoints, intermediate frames, the transition to services and the reduced-motion view.
+
+## Deployment and rollback
+
+Production marketing commit `b5a9873`, packaging commit `cf8fd6c`, Cloudflare Pages deployment `27ca5b80`. The reviewed 827-file artifact changed the homepage among existing deployed files. The WebP variants, renderer, stylesheet, manifest and scoped cache policy were added. The original archive and PNG masters are outside the public artifact.
+
+Hosted checks matched the homepage, renderer, stylesheet, manifest and both ends of each WebP variant to the reviewed package. Cloudflare returned one-year immutable caching on the manifest and sampled WebPs. Services, the A$50 preview, account and checkout returned HTTP 200. The unauthenticated admin session endpoint returned HTTP 401.
+
+For immediate rollback, restore Pages deployment `cb586b06`. For subsequent rebuilds from the previous marketing tree, revert the four hero commits published after `978089c`. The existing analytics, commerce and owner-dashboard assets in the package retain their prior hashes.
