@@ -66,10 +66,10 @@ async function scroll(page,progress) {
   return {stage:result[0],hero:result[1],settleMs:Math.round(performance.now()-began)};
 }
 try {
-  const scenarios = hosted||pacing ? [[390,844],[1366,900],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
+  const scenarios = hosted||pacing ? [[390,844],[1366,900],[960,900],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
     [[360,800],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080],[844,390]];
   for (const [width,height] of scenarios) {
-    const touch = width<=1024 || width===1366;
+    const touch = width<=844 || width===1366;
     const context = await prepare(width,height,touch?{hasTouch:true}:{});
     const page = await context.newPage();
     const images=[];
@@ -97,7 +97,7 @@ try {
       assert.ok(Math.abs(ranges.current/ranges.previous-3)<0.015,JSON.stringify(ranges));
       await scroll(page,0.25);
       await scroll(page,0.5);
-      await page.screenshot({path:path.join(output,'desktop-scroll-hero.png'),animations:'disabled'});
+      await page.screenshot({path:path.join(output,width===1440?'desktop-scroll-hero.png':'narrow-desktop-scroll-hero.png'),animations:'disabled'});
       const settled=await page.locator(selector).getAttribute('data-rendered-frame');
       await page.waitForTimeout(150);
       assert.equal(await page.locator(selector).getAttribute('data-rendered-frame'),settled);
