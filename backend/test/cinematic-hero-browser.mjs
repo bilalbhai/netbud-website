@@ -67,7 +67,7 @@ async function scroll(page,progress) {
   return {stage:result[0],hero:result[1],settleMs:Math.round(performance.now()-began)};
 }
 
-const frames = '/images/hero-animation/v1/';
+const frames = '/images/hero-animation/v3/';
 const desktopPoster = frames + 'desktop/frame_0001.webp';
 const mobilePoster = frames + 'mobile/frame_0300.webp';
 
@@ -129,7 +129,7 @@ async function capture(page, name) {
 
 try {
   for (const [width, height, hasTouch = false] of [
-    [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080], [1366, 768, true],
+    [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080], [2560, 1440], [1366, 768, true],
   ]) {
     const context = await prepare(width, height, { hasTouch });
     const { page, requests } = await openHero(context);
@@ -158,8 +158,16 @@ try {
     await scroll(page, 0);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '1');
     assert.equal(await hero.locator('canvas').isVisible(), false);
+    assert.ok(requests.length <= 5 && requests.every(url =>
+      /frame_(0001|002[3-6])\.webp$/.test(url)), JSON.stringify(requests));
     await capture(page, name + '-opening');
+    if (width === 1440) {
+      await scroll(page, 21 / 299);
+      assert.equal(await hero.getAttribute('data-rendered-frame'), '22');
+      assert.equal(await hero.locator('canvas').isVisible(), false);
+    }
     await scroll(page, .25);
+    if (width === 1440) await capture(page, name + '-quarter');
     await scroll(page, .5);
     assert.equal(await hero.locator('canvas').isVisible(), true);
     await capture(page, name + '-middle');
@@ -167,6 +175,7 @@ try {
     await page.waitForTimeout(150);
     assert.equal(await hero.getAttribute('data-rendered-frame'), settled);
     await scroll(page, .75);
+    if (width === 1440) await capture(page, name + '-three-quarters');
     await scroll(page, 1);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '300');
     await capture(page, name + '-final');
@@ -184,7 +193,7 @@ try {
       await page.setViewportSize({ width: 820, height: 900 });
       await page.waitForFunction(() => !document.querySelector('[data-cinematic-hero] canvas'));
       await page.waitForFunction(() => performance.getEntriesByType('resource').some(entry =>
-        new URL(entry.name).pathname === '/images/hero-animation/v1/mobile/frame_0300.webp'));
+        new URL(entry.name).pathname === '/images/hero-animation/v3/mobile/frame_0300.webp'));
       const switched = requests.length;
       await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
       await page.waitForTimeout(200);
@@ -257,7 +266,13 @@ try {
     await page.waitForFunction(() =>
       document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '100');
     await scroll(page, .25);
-    console.log('A 24-frame lookahead completed without a future-frame flash');
+    await delayedContext.route(/\/desktop\/frame_0200\.webp$/, route => route.abort());
+    await move(page, 199 / 299);
+    await page.waitForFunction(() =>
+      document.querySelector('[data-cinematic-hero]').dataset.requestedFrame === '200');
+    assert.equal(await hero.locator('canvas').isVisible(), true);
+    await scroll(page, .75);
+    console.log('A 24-frame lookahead completed without a future-frame flash and a failed frame kept the canvas visible');
   } finally {
     release();
     await delayedContext.close();

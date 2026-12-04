@@ -10,6 +10,7 @@ import vm from 'node:vm';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const top=new Set(['about','cart','contact','css','custom-websites','free-preview','how-it-works','images','js','portfolio','previews','pricing','privacy','product','services','shop','terms','thank-you']);
 const ext=new Set(['.html','.css','.js','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.mp4','.webm']);
+const heroManifest=/^images\/hero-animation\/(v1|v3)\/manifest\.json$/;
 const sha=v=>createHash('sha256').update(v).digest('hex');
 export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'),{diagnostics=false,environment='staging'}={}){
  if(!['staging','production'].includes(environment)||environment==='production'&&diagnostics)throw Error('Invalid release environment');
@@ -23,7 +24,7 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  const marketingCommit=environment==='production'?execFileSync('git',['rev-parse','--verify','origin/main^{commit}'],{cwd:root,encoding:'utf8'}).trim():null;
  const files=execFileSync('git',marketingCommit?['ls-tree','-r','--name-only','-z',marketingCommit]:['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
  for(const name of files){
-  if(!((!name.includes('/')&&name.endsWith('.html'))||name==='robots.txt'||name==='sitemap.xml'||name==='images/hero-animation/v1/manifest.json'||(top.has(name.split('/')[0])&&ext.has(path.extname(name).toLowerCase()))))continue;
+  if(!((!name.includes('/')&&name.endsWith('.html'))||name==='robots.txt'||name==='sitemap.xml'||heroManifest.test(name)||(top.has(name.split('/')[0])&&ext.has(path.extname(name).toLowerCase()))))continue;
   if(name.split('/').some(p=>p.startsWith('.')||/^(node_modules|backend|docs|private-backups|tmp)$/i.test(p)))continue;
   const source=path.join(root,name);if(!marketingCommit&&!(await lstat(source)).isFile())throw Error('Non-file asset rejected');
   let bytes=marketingCommit?execFileSync('git',['show',marketingCommit+':'+name],{cwd:root,maxBuffer:50000000}):await readFile(source);
@@ -119,8 +120,9 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');
  await writeFile(path.join(publicDir,'_routes.json'),JSON.stringify({version:1,include:['/api/*','/admin/*','/track/*','/checkout/*','/payment/*','/account/*','/homepage-preview/*','/_worker.js','/backend/*','/docs/*'],exclude:[]}));
  const edgeFiles=['_worker.js','_routes.json'];
- if(manifest.some(file=>file.path==='images/hero-animation/v1/manifest.json')){
-  await writeFile(path.join(publicDir,'_headers'),'/images/hero-animation/v1/*\n  Cache-Control: public, max-age=31536000, immutable\n');
+ const heroVersions=manifest.map(file=>heroManifest.exec(file.path)?.[1]).filter(Boolean);
+ if(heroVersions.length){
+  await writeFile(path.join(publicDir,'_headers'),heroVersions.map(version=>'/images/hero-animation/'+version+'/*\n  Cache-Control: public, max-age=31536000, immutable\n').join(''));
   edgeFiles.push('_headers');
  }
  for(const name of edgeFiles)manifest.push({path:name,sha256:sha(await readFile(path.join(publicDir,name))),application:true});
