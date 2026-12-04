@@ -52,7 +52,10 @@ async function move(page,progress) {
     const heroTop = hero.getBoundingClientRect().top + scrollY;
     const start = Math.max(0,heroTop-top);
     const end = heroTop+hero.offsetHeight-stage.offsetHeight-top;
-    scrollTo({top: Math.max(0, Math.round(start + (end - start) * progress)), behavior:'instant'});
+    const frame = 1 + progress * 299;
+    const offset = frame <= 125 ? (frame - 1) * 120 / 124 :
+      120 + (frame - 125) * (end - start - 120) / 175;
+    scrollTo({top: Math.max(0, Math.round(start + offset)), behavior:'instant'});
     return [stage.offsetHeight, hero.offsetHeight];
   },progress);
 }
@@ -149,25 +152,38 @@ try {
       const stage = node.querySelector('.cinematic-stage');
       const top = node.getBoundingClientRect().top + scrollY;
       const offset = parseFloat(getComputedStyle(stage).top);
-      const range = () => Math.round(top + node.offsetHeight - stage.offsetHeight - offset - Math.max(0, top - offset));
+      const range = () => top + node.getBoundingClientRect().height - stage.offsetHeight - offset - Math.max(0, top - offset);
       const current = range();
-      node.style.height = 'calc(750svh - 2 * var(--hero-stage-height) - 2 * var(--hero-offset-loss))';
-      const previous = range();
-      node.style.removeProperty('height');
+      const adjusted = node.style.getPropertyValue('--hero-compressed-height');
+      node.style.removeProperty('--hero-compressed-height');
+      const previous = top + node.offsetHeight - stage.offsetHeight - offset - Math.max(0, top - offset);
+      node.style.setProperty('--hero-compressed-height', adjusted);
       return { previous, current };
     });
-    const speedIncrease = ranges.previous / ranges.current - 1;
-    assert.ok(speedIncrease >= .15 && speedIncrease <= .20, JSON.stringify(ranges));
+    const previousRemaining = ranges.previous * 175 / 299;
+    assert.ok(Math.abs(ranges.current - 120 - previousRemaining) < .02, JSON.stringify(ranges));
     await scroll(page, 0);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '1');
     assert.equal(await hero.locator('canvas').isVisible(), false);
-    assert.ok(requests.length <= 5 && requests.every(url =>
-      /frame_(0001|002[3-6])\.webp$/.test(url)), JSON.stringify(requests));
+    assert.ok(requests.length <= 7 && requests.every(url =>
+      /frame_(0001|0028|0048|0068|0088|0108|0125)\.webp$/.test(url)), JSON.stringify(requests));
     await capture(page, name + '-opening');
     if (width === 1440) {
       await scroll(page, 21 / 299);
       assert.equal(await hero.getAttribute('data-rendered-frame'), '22');
       assert.equal(await hero.locator('canvas').isVisible(), false);
+      await scroll(page, 0);
+      await page.mouse.move(900, 500);
+      await page.mouse.wheel(0, 120);
+      await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '125');
+      await page.waitForTimeout(150);
+      assert.equal(await hero.getAttribute('data-rendered-frame'), '125');
+      await scroll(page, 125 / 299);
+      await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '126');
+      await scroll(page, 124 / 299);
+      await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '125');
+      await page.mouse.wheel(0, -120);
+      await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '1');
     }
     await scroll(page, .25);
     if (width === 1440) await capture(page, name + '-quarter');
@@ -182,6 +198,12 @@ try {
     await scroll(page, 1);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '300');
     await capture(page, name + '-final');
+    if (width === 1440) {
+      await page.evaluate(() => scrollBy({ top: 140, behavior: 'instant' }));
+      await page.waitForFunction(() =>
+        document.querySelector('.cinematic-stage').getBoundingClientRect().top < 0 &&
+        document.querySelector('.service-ribbon').getBoundingClientRect().top < innerHeight);
+    }
     await scroll(page, .25);
     assert.ok(Number(await hero.getAttribute('data-rendered-frame')) < Number(settled));
     await scroll(page, 0);
@@ -205,7 +227,8 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]')?.dataset.requestedFrame);
       await scroll(page, .25);
     }
-    console.log(JSON.stringify({ name, ...ranges, speedIncrease, forward: true, reverse: true }));
+    console.log(JSON.stringify({ name, ...ranges, previousOpening: ranges.previous * 124 / 299,
+      opening: 120, previousRemaining, remaining: ranges.current - 120, forward: true, reverse: true }));
     await context.close();
   }
   const iPad = { hasTouch: true, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' };
@@ -250,24 +273,24 @@ try {
   const delayedContext = await prepare(1440, 900);
   let release;
   const heldFrames = new Promise(resolve => { release = resolve; });
-  await delayedContext.route(/\/desktop\/frame_(0098|0100)\.webp(?:\?|$)/, async route => {
+  await delayedContext.route(/\/desktop\/frame_(0148|0150)\.webp(?:\?|$)/, async route => {
     await heldFrames;
     await route.continue();
   });
   try {
     const { page } = await openHero(delayedContext);
     const aheadLoaded = page.waitForResponse(response =>
-      new URL(response.url()).pathname.endsWith('/desktop/frame_0124.webp') && response.ok());
-    await move(page, 99 / 299);
+      new URL(response.url()).pathname.endsWith('/desktop/frame_0174.webp') && response.ok());
+    await move(page, 149 / 299);
     await aheadLoaded;
     await page.waitForFunction(() =>
-      document.querySelector('[data-cinematic-hero]').dataset.requestedFrame === '100');
+      document.querySelector('[data-cinematic-hero]').dataset.requestedFrame === '150');
     await page.waitForTimeout(150);
     const hero = page.locator(selector);
-    assert.ok(Number(await hero.getAttribute('data-rendered-frame')) <= 100, 'A prefetched frame flashed ahead of the scroll target');
+    assert.ok(Number(await hero.getAttribute('data-rendered-frame')) <= 150, 'A prefetched frame flashed ahead of the scroll target');
     release();
     await page.waitForFunction(() =>
-      document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '100');
+      document.querySelector('[data-cinematic-hero]').dataset.renderedFrame === '150');
     await scroll(page, .25);
     await delayedContext.route(/\/desktop\/frame_0200\.webp$/, route => route.abort());
     await move(page, 199 / 299);
