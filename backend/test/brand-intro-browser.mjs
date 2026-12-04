@@ -124,7 +124,10 @@ try {
   await page.evaluate(() => scrollTo({ top:240, behavior:'instant' }));
   await page.waitForFunction(() => document.querySelector('.cinematic-hero').dataset.renderedFrame === '125');
   await assertReplaySkipped(page, () => page.reload({ waitUntil:'domcontentloaded' }));
-  await assertReplaySkipped(page, () => page.goto(origin + '/shop/', { waitUntil:'domcontentloaded' }));
+  await assertReplaySkipped(page, async () => {
+    await page.locator('#site-header').getByRole('link', { name:'Shop', exact:true }).click();
+    await page.waitForURL(origin + '/shop/', { waitUntil:'domcontentloaded' });
+  });
   await assertReplaySkipped(page, () => page.goto(origin + '/shop/custom-nfc-business-card/', { waitUntil:'domcontentloaded' }));
   await assertReplaySkipped(page, () => page.goBack({ waitUntil:'domcontentloaded' }));
   await assertReplaySkipped(page, () => page.goForward({ waitUntil:'domcontentloaded' }));

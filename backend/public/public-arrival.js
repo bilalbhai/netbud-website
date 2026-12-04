@@ -4,8 +4,8 @@
   const intro = window.NetBudIntro;
   if (!intro?.active) return;
   const overlay = document.getElementById('brand-boot-screen');
-  const target = document.querySelector('#site-header .brand img, .account-header .brand img, .checkout-header img, header .brand img');
-  if (!overlay || !target || !target.getBoundingClientRect().width) {
+  const targetSelector = '#site-header .brand img, .account-header .brand img, .checkout-header img, header .brand img';
+  if (!overlay) {
     intro.finish();
     return;
   }
@@ -16,12 +16,13 @@
   const greeting = overlay.querySelector('.brand-arrival__welcome span');
   const wordmark = greeting.nextElementSibling;
   const animations = [];
+  let target;
   const initialWidth = innerWidth;
   function onResize() {
     if (innerWidth !== initialWidth) intro.finish();
   }
   intro.cleanup = () => {
-    target.classList.remove('is-brand-arriving');
+    target?.classList.remove('is-brand-arriving');
     animations.forEach(animation => animation.cancel());
     removeEventListener('resize', onResize);
   };
@@ -46,17 +47,19 @@
     await Promise.all([symbol.decode(), wordmark.decode()]);
     if (!intro.active) return;
     overlay.classList.add('brand-arrival');
-    target.classList.add('is-brand-arriving');
     await animate(symbol, [
       { transform: 'perspective(800px) rotateY(0deg)' },
       { transform: 'perspective(800px) rotateY(720deg)' },
     ], 920, 'cubic-bezier(.45,0,.25,1)');
 
-    const box = target.getBoundingClientRect();
-    if (!box.width || !box.height) {
+    // The navigation builds its final logo during page startup.
+    target = document.querySelector(targetSelector);
+    const box = target?.getBoundingClientRect();
+    if (!box?.width || !box.height) {
       intro.finish();
       return;
     }
+    target.classList.add('is-brand-arriving');
     // The original navigation SVG places these two pieces in a 238 × 58 viewBox.
     const scale = Math.min(box.width / 238, box.height / 58);
     const x = box.left + (box.width - 238 * scale) / 2;
