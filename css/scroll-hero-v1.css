@@ -9,6 +9,7 @@
   position: relative;
   display: grid;
   align-items: center;
+  min-height: min(680px, 78vh);
   min-height: min(680px, 78svh);
 }
 .cinematic-hero.is-scrubbing { height: 250svh; }
@@ -36,6 +37,7 @@
 .cinematic-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
 .cinematic-actions .text-link { text-underline-offset: 5px; }
 .cinematic-art {
+  width: min(83%, 1800px, calc(84vh * 16 / 9));
   width: min(83%, 1800px, calc(84svh * 16 / 9));
   aspect-ratio: 16 / 9;
   position: absolute;
@@ -68,7 +70,7 @@
   .cinematic-actions { gap: 9px 18px; }
   .cinematic-actions .button { min-height: 44px; padding: 10px 17px; }
   .cinematic-actions .text-link { padding-block: 10px; }
-  .cinematic-art { position: relative; top: auto; right: auto; width: min(100%, 680px, calc(49svh * 16 / 9)); margin: 0 auto; transform: none; mask-image: none; }
+  .cinematic-art { position: relative; top: auto; right: auto; width: min(100% - 16px, 680px, calc(49vh * 16 / 9)); width: min(100% - 16px, 680px, calc(49svh * 16 / 9)); margin: 0 auto; transform: none; mask-image: none; }
 }
 @media (max-height: 580px) and (orientation: landscape) {
   .cinematic-stage { grid-template-columns: 1fr 1.25fr; min-height: 0; }

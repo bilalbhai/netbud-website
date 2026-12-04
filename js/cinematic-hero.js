@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const hero = document.querySelector('[data-cinematic-hero]');
-  if (!hero || !window.createImageBitmap || !window.ResizeObserver) return;
+  if (!hero || !window.createImageBitmap || !window.ResizeObserver || !CSS.supports('height', '1svh')) return;
   const stage = hero.querySelector('.cinematic-stage');
   const art = hero.querySelector('.cinematic-art');
   const canvas = art.querySelector('canvas');
