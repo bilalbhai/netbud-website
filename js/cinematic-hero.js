@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
   const count = 300;
-  const lookahead = 24, trailing = 6, fetchLimit = 6, decodeLimit = 2;
+  const lookahead = 24, trailing = 6, openingBuffer = 12, fetchLimit = 6, decodeLimit = 2;
   const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
   let direction = 1, animation = 0, dirty = true, canvas, context, observer;
@@ -113,6 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function inWindow(n) {
+    if (frame === 1) return n <= 1 + openingBuffer;
     const offset = direction * (n - frame);
     return offset >= -trailing && offset <= lookahead;
   }
@@ -137,8 +138,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (decoding.size >= decodeLimit) break;
       if (encoded.has(n) && !cache.has(n) && !decoding.has(n) && !failed.has(n)) decode(n);
     }
-    const ahead = frame === 1 || frame === count ? near :
-      Array.from({ length: lookahead + 1 }, (_, i) => frame + direction * i);
+    let ahead = near;
+    if (frame === 1 && document.readyState === 'complete') {
+      // Let page loading finish before buffering the first desktop scroll.
+      ahead = Array.from({ length: openingBuffer }, (_, i) => i + 2);
+    } else if (frame > 1 && frame < count) {
+      ahead = Array.from({ length: lookahead + 1 }, (_, i) => frame + direction * i);
+    }
     for (const n of ahead) {
       if (pending.size >= fetchLimit) break;
       if (n > 1 && n <= count && !encoded.has(n) && !cache.has(n) && !pending.has(n) &&
