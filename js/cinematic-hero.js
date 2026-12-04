@@ -1,11 +1,23 @@
 (() => {
   'use strict';
+  // Identify handheld browsers before the hero stylesheet selects its single poster.
+  // Desktop touchscreens and unusual pointer reports do not decide the layout.
+  const platform = navigator.userAgentData?.platform || navigator.platform;
+  const handheld = /Android|iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    /Android|iOS/i.test(platform) || navigator.userAgentData?.mobile ||
+    (platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  document.documentElement.classList.toggle('hero-handheld', Boolean(handheld));
+})();
+
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
   const hero = document.querySelector('[data-cinematic-hero]');
-  if (!hero || !window.createImageBitmap || !window.ResizeObserver || !CSS.supports('height', '1svh')) return;
+  if (!hero || document.documentElement.classList.contains('hero-handheld') ||
+      !window.createImageBitmap || !window.ResizeObserver || !CSS.supports('height', '1svh')) return;
   const stage = hero.querySelector('.cinematic-stage');
   const art = hero.querySelector('.cinematic-art');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const desktop = matchMedia('(min-width: 900px) and (min-height: 581px) and (hover: hover) and (pointer: fine)');
+  const animationViewport = matchMedia('(min-width: 1024px) and (min-height: 581px)');
   const connection = navigator.connection;
   const header = document.querySelector('#site-header');
   const skip = hero.querySelector('.cinematic-skip');
@@ -104,7 +116,7 @@
   }
 
   function reset() {
-    const shouldEnable = desktop.matches && !motion.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
+    const shouldEnable = animationViewport.matches && !motion.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
     if (shouldEnable && !enabled) {
       canvas = document.createElement('canvas');
       context = canvas.getContext('2d', { alpha: false });
@@ -149,7 +161,7 @@
     services.scrollIntoView({ behavior: 'instant', block: 'start' });
   });
   motion.addEventListener('change', reset);
-  desktop.addEventListener('change', reset);
+  animationViewport.addEventListener('change', reset);
   connection?.addEventListener('change', reset);
   reset();
-})();
+}, { once: true });
