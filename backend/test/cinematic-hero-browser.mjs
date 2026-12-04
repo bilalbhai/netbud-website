@@ -66,22 +66,28 @@ async function scroll(page,progress) {
   return {stage:result[0],hero:result[1],settleMs:Math.round(performance.now()-began)};
 }
 try {
-  const scenarios = hosted||pacing ? [[390,844],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
+  const scenarios = hosted||pacing ? [[390,844],[1366,900],[1440,900]] : baseline ? [[360,800],[390,844],[1440,900]] :
     [[360,800],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080],[844,390]];
   for (const [width,height] of scenarios) {
-    const context = await prepare(width,height);
+    const touch = width<=1024 || width===1366;
+    const context = await prepare(width,height,touch?{hasTouch:true}:{});
     const page = await context.newPage();
+    const images=[];
+    page.on('request',request=>{
+      const pathname=new URL(request.url()).pathname;
+      if(pathname.startsWith('/images/hero-animation/'))images.push(pathname);
+    });
     await page.goto(origin + '/', { waitUntil:'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(()=>!document.querySelector('.brand-arrival')&&!document.documentElement.classList.contains('brand-boot'));
-    if(pacing){
+    if(pacing&&!touch){
       const ranges=await page.locator(selector).evaluate(hero=>{
         const stage=hero.querySelector('.cinematic-stage');
         const top=hero.getBoundingClientRect().top+scrollY;
         const offset=parseFloat(getComputedStyle(stage).top);
         const range=()=>Math.round(top+hero.offsetHeight-stage.offsetHeight-offset-Math.max(0,top-offset));
         const current=range();
-        hero.style.height=matchMedia('(max-width: 820px), (max-height: 580px)').matches?'175svh':'250svh';
+        hero.style.height='250svh';
         const previous=range();
         hero.style.removeProperty('height');
         return {previous,current};
@@ -89,6 +95,7 @@ try {
       assert.ok(Math.abs(ranges.current/ranges.previous-3)<0.015,JSON.stringify(ranges));
       await scroll(page,0.25);
       await scroll(page,0.5);
+      await page.screenshot({path:path.join(output,'desktop-scroll-hero.png'),animations:'disabled'});
       const settled=await page.locator(selector).getAttribute('data-rendered-frame');
       await page.waitForTimeout(150);
       assert.equal(await page.locator(selector).getAttribute('data-rendered-frame'),settled);
@@ -103,6 +110,17 @@ try {
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>location.hash==='#services'&&document.activeElement?.id==='services'&&
         document.getElementById('services').getBoundingClientRect().top<innerHeight*.9);
+      await page.setViewportSize({width:820,height:900});
+      await page.waitForFunction(()=>!document.querySelector('[data-cinematic-hero] canvas'));
+      await page.locator(selector+' img').evaluate(img=>img.decode());
+      const switched=images.length;
+      await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+      await page.waitForTimeout(200);
+      assert.equal(images.length,switched);
+      assert.match(await page.locator(selector+' img').evaluate(img=>img.currentSrc),/mobile\/frame_0300\.webp$/);
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>document.querySelector('[data-cinematic-hero] canvas'));
+      await scroll(page,0.25);
       await context.close();
       const quiet=await prepare(width,height,{reducedMotion:'reduce'});
       const reducedPage=await quiet.newPage();
@@ -122,6 +140,33 @@ try {
     });
     if (baseline) {
       console.log(JSON.stringify({baseline,width,height,...resources}));
+      await context.close();
+      continue;
+    }
+    if(touch){
+      const hero=page.locator(selector);
+      assert.deepEqual(images,['/images/hero-animation/v1/mobile/frame_0300.webp']);
+      assert.equal(await hero.locator('canvas').count(),0);
+      assert.equal(await page.getByRole('link',{name:'Skip animation',exact:true}).count(),0);
+      const layout=await hero.evaluate(node=>({outer:node.offsetHeight,stage:node.firstElementChild.offsetHeight,position:getComputedStyle(node.firstElementChild).position,art:getComputedStyle(node.querySelector('.cinematic-art')).position}));
+      assert.ok(Math.abs(layout.outer-layout.stage)<=1&&layout.position!=='sticky'&&layout.art==='relative',JSON.stringify(layout));
+      assert.equal(await hero.getByRole('link',{name:/Get My Homepage Preview/}).getAttribute('href'),'/homepage-preview/');
+      assert.equal(await hero.getByRole('link',{name:/Explore Our Services/}).getAttribute('href'),'/services/');
+      if(width===390){
+        await page.screenshot({path:path.join(output,'mobile-static-hero.png'),animations:'disabled'});
+        await page.setViewportSize({width:844,height:390});
+        await page.evaluate(()=>scrollTo({top:400,behavior:'instant'}));
+        await page.waitForTimeout(150);
+        assert.equal(await hero.locator('canvas').count(),0);
+        assert.deepEqual(images,['/images/hero-animation/v1/mobile/frame_0300.webp']);
+        const noScript=await prepare(width,height,{hasTouch:true,javaScriptEnabled:false});
+        const plain=await noScript.newPage();
+        await plain.goto(origin+'/');
+        assert.match(await plain.locator(selector+' img').evaluate(img=>img.currentSrc),/mobile\/frame_0300\.webp$/);
+        assert.equal(await plain.locator(selector).getByRole('link',{name:/Get My Homepage Preview/}).isVisible(),true);
+        await noScript.close();
+      }
+      console.log(JSON.stringify({width,height,mode:'static',heroImageRequests:images.length,...resources}));
       await context.close();
       continue;
     }
@@ -184,7 +229,7 @@ try {
     console.log(JSON.stringify({baseline,width,height,...resources,largestJumpSettleMs:Math.max(...intervals)}));
     await context.close();
   }
-  if(!baseline){
+  if(!baseline&&!pacing){
     for(const options of [{reducedMotion:'reduce'},{javaScriptEnabled:false}]){
       const context = await prepare(390,844,options);
       const page = await context.newPage();
@@ -192,14 +237,14 @@ try {
       const hero = page.locator(selector);
       assert.equal(await hero.locator('canvas').isVisible(),false);
       assert.equal(await hero.evaluate(el=>el.classList.contains('is-scrubbing')),false);
-      assert.match(await hero.locator('img').evaluate(img=>img.currentSrc),options.javaScriptEnabled===false?/frame_0001/:/frame_0300/);
+      assert.match(await hero.locator('img').evaluate(img=>img.currentSrc),/frame_0300/);
       assert.equal(await hero.getByRole('link',{name:/Get My Homepage Preview/}).isVisible(),true);
       if(options.reducedMotion)await page.screenshot({path:path.join(output,'390-reduced-motion.png')});
       await context.close();
     }
-    const context = await prepare(390,844);
-    await context.route('**/mobile/frame_0150.webp',route=>route.abort());
-    await context.route('**/mobile/frame_0151.webp',route=>route.abort());
+    const context = await prepare(1440,900);
+    await context.route('**/desktop/frame_0150.webp',route=>route.abort());
+    await context.route('**/desktop/frame_0151.webp',route=>route.abort());
     const page = await context.newPage();
     await page.goto(origin+'/',{waitUntil:'networkidle'});
     await scroll(page,0.25);
