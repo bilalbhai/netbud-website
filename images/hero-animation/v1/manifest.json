@@ -10,13 +10,13 @@
       "directory": "desktop",
       "width": 1920,
       "height": 1080,
-      "bytes": 24572636
+      "bytes": 29094376
     },
     "mobile": {
       "directory": "mobile",
       "width": 768,
       "height": 432,
-      "bytes": 6276320
+      "bytes": 6280940
     }
   }
 }

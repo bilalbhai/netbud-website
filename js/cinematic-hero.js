@@ -74,7 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const controller = new AbortController();
     pending.set(n, controller);
     const filename = 'frame_' + String(n).padStart(4, '0') + '.webp';
-    fetch('/images/hero-animation/v1/desktop/' + filename, { signal: controller.signal })
+    const revision = n >= 64 ? '?v=device-retouch-1' : '';
+    fetch('/images/hero-animation/v1/desktop/' + filename + revision, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw Error('Frame unavailable');
         return response.blob();
