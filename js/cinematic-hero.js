@@ -4,12 +4,8 @@
   if (!hero || !window.createImageBitmap || !window.ResizeObserver || !CSS.supports('height', '1svh')) return;
   const stage = hero.querySelector('.cinematic-stage');
   const art = hero.querySelector('.cinematic-art');
-  const canvas = art.querySelector('canvas');
-  const context = canvas.getContext('2d', { alpha: false });
-  if (!context) return;
-
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const small = matchMedia('(max-width: 820px), (max-height: 580px)');
+  const desktop = matchMedia('(min-width: 1025px) and (min-height: 581px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
   const connection = navigator.connection;
   const header = document.querySelector('#site-header');
   const skip = hero.querySelector('.cinematic-skip');
@@ -17,7 +13,7 @@
   const count = 300;
   const cache = new Map(), pending = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
-  let direction = 1, animation = 0, variant, dirty = true;
+  let direction = 1, animation = 0, dirty = true, canvas, context, observer;
 
   function schedule() {
     if (!animation && enabled) animation = requestAnimationFrame(update);
@@ -64,26 +60,25 @@
 
   function load(n) {
     const controller = new AbortController();
-    const requestVariant = variant;
     pending.set(n, controller);
     const filename = 'frame_' + String(n).padStart(4, '0') + '.webp';
-    fetch('/images/hero-animation/v1/' + requestVariant + '/' + filename, { signal: controller.signal })
+    fetch('/images/hero-animation/v1/desktop/' + filename, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw Error('Frame unavailable');
         return response.blob();
       })
-      .then(blob => createImageBitmap(blob))
+      .then(blob => controller.signal.aborted ? null : createImageBitmap(blob))
       .then(bitmap => {
-        if (controller.signal.aborted || requestVariant !== variant || !enabled) { bitmap.close(); return; }
+        if (!bitmap) return;
+        if (controller.signal.aborted || !enabled) { bitmap.close(); return; }
         cache.set(n, bitmap);
-        const limit = variant === 'mobile' ? 10 : 7;
-        while (cache.size > limit) {
+        while (cache.size > 7) {
           const furthest = [...cache.keys()].reduce((a, b) => Math.abs(b - frame) > Math.abs(a - frame) ? b : a);
           cache.get(furthest).close();
           cache.delete(furthest);
         }
       })
-      .catch(() => { if (!controller.signal.aborted && requestVariant === variant) failed.add(n); })
+      .catch(() => { if (!controller.signal.aborted) failed.add(n); })
       .finally(() => {
         if (pending.get(n) === controller) pending.delete(n);
         schedule();
@@ -109,22 +104,40 @@
   }
 
   function reset() {
-    const next = small.matches ? 'mobile' : 'desktop';
-    const shouldEnable = !motion.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
-    if (variant !== next || enabled !== shouldEnable) {
+    const shouldEnable = desktop.matches && !motion.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
+    if (shouldEnable && !enabled) {
+      canvas = document.createElement('canvas');
+      context = canvas.getContext('2d', { alpha: false });
+      if (!context) return;
+      canvas.hidden = true;
+      canvas.setAttribute('aria-hidden', 'true');
+      art.append(canvas);
+      frame = painted = 1;
+      direction = 1;
+      dirty = true;
+      enabled = true;
+      hero.classList.add('is-scrubbing');
+      observer = new ResizeObserver(measure);
+      observer.observe(stage);
+      if (header) observer.observe(header);
+    } else if (!shouldEnable && enabled) {
+      enabled = false;
+      cancelAnimationFrame(animation);
+      animation = 0;
       for (const request of pending.values()) request.abort();
       for (const bitmap of cache.values()) bitmap.close();
       pending.clear(); cache.clear(); failed.clear();
-      variant = next;
-      enabled = shouldEnable;
-      hero.classList.toggle('is-scrubbing', enabled);
-      if (!enabled) canvas.hidden = true;
+      observer.disconnect();
+      canvas.remove();
+      canvas.width = canvas.height = 0;
+      canvas = context = undefined;
+      hero.classList.remove('is-scrubbing');
+      delete hero.dataset.requestedFrame;
+      delete hero.dataset.renderedFrame;
     }
     measure();
   }
 
-  new ResizeObserver(measure).observe(stage);
-  if (header) new ResizeObserver(measure).observe(header);
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', reset, { passive: true });
   addEventListener('load', measure, { once: true });
@@ -136,7 +149,7 @@
     services.scrollIntoView({ behavior: 'instant', block: 'start' });
   });
   motion.addEventListener('change', reset);
-  small.addEventListener('change', reset);
+  desktop.addEventListener('change', reset);
   connection?.addEventListener('change', reset);
   reset();
 })();
