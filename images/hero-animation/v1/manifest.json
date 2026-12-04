@@ -1,0 +1,22 @@
+{
+  "frameCount": 300,
+  "filePattern": "frame_{number:04d}.webp",
+  "posters": {
+    "start": "frame_0001.webp",
+    "end": "frame_0300.webp"
+  },
+  "variants": {
+    "desktop": {
+      "directory": "desktop",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 24572636
+    },
+    "mobile": {
+      "directory": "mobile",
+      "width": 768,
+      "height": 432,
+      "bytes": 6276320
+    }
+  }
+}

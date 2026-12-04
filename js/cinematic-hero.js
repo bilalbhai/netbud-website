@@ -1,0 +1,129 @@
+(() => {
+  'use strict';
+  const hero = document.querySelector('[data-cinematic-hero]');
+  if (!hero || !window.createImageBitmap || !window.ResizeObserver) return;
+  const stage = hero.querySelector('.cinematic-stage');
+  const art = hero.querySelector('.cinematic-art');
+  const canvas = art.querySelector('canvas');
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) return;
+
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const small = matchMedia('(max-width: 820px), (max-height: 580px)');
+  const connection = navigator.connection;
+  const header = document.querySelector('#site-header');
+  const count = 300;
+  const cache = new Map(), pending = new Map(), failed = new Set();
+  let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
+  let direction = 1, animation = 0, variant, dirty = true;
+
+  function schedule() {
+    if (!animation && enabled) animation = requestAnimationFrame(update);
+  }
+
+  function measure() {
+    if (!enabled) return;
+    const offset = header?.getBoundingClientRect().height || 0;
+    hero.style.setProperty('--hero-header', offset + 'px');
+    const heroTop = hero.getBoundingClientRect().top + scrollY;
+    start = Math.max(0, heroTop - offset);
+    distance = Math.max(1, heroTop + hero.offsetHeight - stage.offsetHeight - offset - start);
+    dirty = true;
+    schedule();
+  }
+
+  function draw() {
+    if (frame === 1) {
+      canvas.hidden = true;
+      painted = 1;
+      hero.dataset.renderedFrame = '1';
+      return;
+    }
+    const closest = cache.has(frame) ? frame : [...cache.keys()].reduce((best, n) =>
+      Math.abs(n - frame) < Math.abs(best - frame) ? n : best, painted);
+    const bitmap = cache.get(closest);
+    if (!bitmap || (!dirty && painted === closest)) return;
+    const width = Math.min(bitmap.width, Math.max(1, Math.round(art.clientWidth * Math.min(devicePixelRatio || 1, 2))));
+    const height = Math.round(width * 9 / 16);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
+    canvas.hidden = false;
+    hero.dataset.renderedFrame = String(closest);
+    painted = closest;
+    dirty = false;
+  }
+
+  function load(n) {
+    const controller = new AbortController();
+    const requestVariant = variant;
+    pending.set(n, controller);
+    const filename = 'frame_' + String(n).padStart(4, '0') + '.webp';
+    fetch('/images/hero-animation/v1/' + requestVariant + '/' + filename, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw Error('Frame unavailable');
+        return response.blob();
+      })
+      .then(blob => createImageBitmap(blob))
+      .then(bitmap => {
+        if (controller.signal.aborted || requestVariant !== variant || !enabled) { bitmap.close(); return; }
+        cache.set(n, bitmap);
+        const limit = variant === 'mobile' ? 10 : 7;
+        while (cache.size > limit) {
+          const furthest = [...cache.keys()].reduce((a, b) => Math.abs(b - frame) > Math.abs(a - frame) ? b : a);
+          cache.get(furthest).close();
+          cache.delete(furthest);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted && requestVariant === variant) failed.add(n); })
+      .finally(() => {
+        if (pending.get(n) === controller) pending.delete(n);
+        schedule();
+      });
+  }
+
+  function update() {
+    animation = 0;
+    if (!enabled) return;
+    const next = 1 + Math.round(Math.max(0, Math.min(1, (scrollY - start) / distance)) * (count - 1));
+    if (next !== frame) direction = Math.sign(next - frame);
+    frame = next;
+    hero.dataset.requestedFrame = String(frame);
+    draw();
+    if (scrollY < start - innerHeight || scrollY > start + distance + innerHeight) return;
+    const sequence = frame === 1 ? [2, 5] : frame === count ? [count, count - 1] :
+      [frame, frame + direction * 2, frame - direction * 2, frame + direction * 5];
+    for (const [n, request] of pending) if (Math.abs(n - frame) > 12) request.abort();
+    for (const n of sequence) {
+      if (pending.size >= 3) break;
+      if (n > 1 && n <= count && !cache.has(n) && !pending.has(n) && !failed.has(n)) load(n);
+    }
+  }
+
+  function reset() {
+    const next = small.matches ? 'mobile' : 'desktop';
+    const shouldEnable = !motion.matches && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
+    if (variant !== next || enabled !== shouldEnable) {
+      for (const request of pending.values()) request.abort();
+      for (const bitmap of cache.values()) bitmap.close();
+      pending.clear(); cache.clear(); failed.clear();
+      variant = next;
+      enabled = shouldEnable;
+      hero.classList.toggle('is-scrubbing', enabled);
+      if (!enabled) canvas.hidden = true;
+    }
+    measure();
+  }
+
+  new ResizeObserver(measure).observe(stage);
+  if (header) new ResizeObserver(measure).observe(header);
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', reset, { passive: true });
+  addEventListener('load', measure, { once: true });
+  motion.addEventListener('change', reset);
+  small.addEventListener('change', reset);
+  connection?.addEventListener('change', reset);
+  reset();
+})();
