@@ -61,6 +61,8 @@ async function attention(){
    const [{showAttention},queue]=await Promise.all([import('/admin/owner-reporting.js'),api('reporting?view=attention')]);
    showAttention(box,queue,row=>act(async()=>{
     if(row.section==='notifications'){await go('notifications',{orderId:row.record_id});return;}
+    if(row.section==='artwork'||row.section==='projects'){await go(row.section,{focusOrder:row.record_id});return;}
+    if(row.reason==='pickup'){await go('pickups');return;}
     await go(row.section);
     if(row.section==='orders')await openOrder(row.record_id);
     if(row.section==='enquiries')await openEnquiry(row.record_id);
@@ -80,11 +82,11 @@ async function attention(){
   button.onclick=()=>act(async()=>{await go('orders');await openOrder(order.id);});
  }
 }
-async function go(name,mailFilters){
+async function go(name,options){
  if(!canOpen(name))return;
  view=name;page=1;enquiry=null;history.replaceState(null,'','#'+name);closeMenu();showView();
  if(view==='overview'){await overview();try{await attention();if(session.role==='owner'&&document.body.dataset.production!=='true')await failedMailReminder();}catch{ $('attention').textContent='Order reminders are temporarily unavailable.';$('recent-orders').replaceChildren();}return;}
- if(view==='notifications'){await emailHistory(mailFilters);return;}
+ if(view==='notifications'){await emailHistory(options);return;}
  if(view==='manual-orders'){
   const {showManualOrders}=await import('/admin/manual-orders.js');
   await showManualOrders({container:$('table'),api,date,viewOrder:id=>act(async()=>{await go('orders');await openOrder(id);})});return;
@@ -98,7 +100,7 @@ async function go(name,mailFilters){
  if(view==='projects'||view==='artwork'){
   const {showProjectWorkspace}=await import('/admin/project-workspace.js');
   await showProjectWorkspace({container:$('table'),api,date,kind:view,
-   viewOrder:id=>act(async()=>{await go('orders');await openOrder(id);}),compose:openOrderComposer});return;
+   viewOrder:id=>act(async()=>{await go('orders');await openOrder(id);}),compose:openOrderComposer,focusOrder:options?.focusOrder});return;
  }
  if(view==='catalogue'){
   const {showCatalogueManagement}=await import('/admin/catalogue-management.js');

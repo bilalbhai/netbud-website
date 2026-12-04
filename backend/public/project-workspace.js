@@ -16,7 +16,7 @@ function check(parent,label,checked){
  wrap.append(document.createTextNode(label));return input;
 }
 
-export async function showProjectWorkspace({container,api,date,viewOrder,compose,kind}){
+export async function showProjectWorkspace({container,api,date,viewOrder,compose,kind,focusOrder}){
  container.replaceChildren();
  const filter=field(container,kind==='projects'?'Find website projects':'Find artwork jobs','input',{type:'search',maxLength:120});
  const status=add(container,'p',null,{role:'status'});
@@ -43,6 +43,7 @@ export async function showProjectWorkspace({container,api,date,viewOrder,compose
   for(const rec of views){
    const panel=add(cards,'details',null,{className:'panel'});
    add(panel,'summary',rec.reference+' · '+(rec.items||rec.product)+' · '+rec.customer);
+   panel.open=rec.order_id===focusOrder;
    const stage=add(panel,'p',kind==='artwork'?artworkStages[rec.artwork_status]:rec.preview_stage?
     'Homepage preview · '+rec.preview_stage.replaceAll('_',' '):projectStages[rec.stage||'brief']);
    add(panel,'button','Open linked order',{type:'button'}).onclick=()=>viewOrder(rec.order_id);
@@ -91,5 +92,8 @@ export async function showProjectWorkspace({container,api,date,viewOrder,compose
   }
  }
  filter.oninput=draw;
- records=await api('workspace?'+new URLSearchParams({kind}));draw();
+ const query={kind};
+ if(focusOrder)query.focus_order=focusOrder;
+ records=await api('workspace?'+new URLSearchParams(query));draw();
+ if(focusOrder)cards.querySelector('details[open] summary')?.focus();
 }

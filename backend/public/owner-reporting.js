@@ -116,7 +116,9 @@ function display(results,{sales,payments,customers,products,days,previews},proje
  }
 }
 
-const categories={review:'Orders awaiting acceptance',dispatch:'Orders ready to dispatch',pickup:'Orders ready for pickup',enquiry:'New enquiries',email:'Order emails needing review'};
+const categories={review:'Orders awaiting acceptance',artwork:'Orders needing artwork follow-up',feedback:'New website project feedback',
+ dispatch:'Orders ready to dispatch',pickup:'Orders ready for pickup',enquiry:'New enquiries',email:'Order emails needing review'};
+const destinations={artwork:'Open artwork job',feedback:'Review project feedback',pickup:'Open pickup appointments',enquiry:'Open enquiry',email:'Review order email'};
 export function showAttention(container,{counts,rows},activate,date){
  container.replaceChildren();
  if(!rows.length){add(container,'p','Nothing is awaiting review.');return;}
@@ -130,7 +132,7 @@ export function showAttention(container,{counts,rows},activate,date){
    add(copy,'strong',row.reference?'Order #'+row.reference:title);
    if(reason==='review'&&Date.now()-Date.parse(row.changed_at)>86400000)add(copy,'span','Review overdue');
    add(copy,'time',date(row.changed_at),{dateTime:row.changed_at});
-   add(entry,'button',row.section==='enquiries'?'Open enquiries':'Open order',{type:'button'}).onclick=()=>activate(row);
+   add(entry,'button',destinations[reason]||'Open order',{type:'button'}).onclick=()=>activate(row);
   }
  }
 }

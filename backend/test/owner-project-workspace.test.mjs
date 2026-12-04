@@ -13,7 +13,8 @@ test('website and artwork workspaces track milestones without sharing private da
  }
  for(const f of ['20261203093837_owner_communication_notifications','20261203202043_owner_communications',
   '20261203222639_owner_mail_templates','20261204010826_owner_catalogue','20261204020145_owner_quote_proposals',
-  '20261204022010_owner_fulfilment_followup','20261204022455_owner_project_workspace','20261204023329_owner_workflow_email_templates']){
+  '20261204015106_owner_reporting','20261204022010_owner_fulfilment_followup','20261204022455_owner_project_workspace',
+  '20261204023329_owner_workflow_email_templates','20261204040943_owner_attention_followups']){
   await db.exec(await readFile(new URL('../../supabase/migrations/'+f+'.sql',import.meta.url),'utf8'));
  }
  await db.exec("update netbud.production_readiness set email_verified=true,bot_verified=true,recovery_verified=true,business_verified=true,intake_enabled=true;update netbud.products set tax_class='taxable';");
@@ -24,6 +25,7 @@ test('website and artwork workspaces track milestones without sharing private da
  };
  const website=await create(1,'none');
  const nfc=await create(5,'pickup');
+ await db.query("update netbud.orders set status='accepted' where id=$1",[nfc.id]);
  const call=(p_action,p_data={},p_actor=actors.owner)=>repo.rpc('netbud_owner_work',{p_actor,p_action,p_data});
  assert.ok((await call('projects')).some(row=>row.order_id===website.id));
  const art=(await call('artwork')).find(row=>row.order_id===nfc.id);
@@ -62,6 +64,17 @@ test('website and artwork workspaces track milestones without sharing private da
  assert.equal((await buyer('feedback',feedback)).replayed,false);
  assert.equal((await buyer('feedback',feedback)).replayed,true);
  assert.equal((await call('projects')).find(row=>row.order_id===website.id).feedback[0].feedback,feedback.message);
+ const attention=p_actor=>repo.rpc('netbud_owner_attention',{p_actor});
+ const overview=await attention(actors.owner);
+ assert.equal(overview.counts.artwork,1);
+ assert.equal(overview.counts.feedback,1);
+ assert.equal(overview.rows.find(row=>row.reason==='feedback').record_id,website.id);
+ assert.equal(JSON.stringify(overview).includes(feedback.message),false);
+ await assert.rejects(attention(actors.designer),{status:403});
+ const focused=await call('projects',{focus_order:website.id});
+ assert.equal(focused[0].order_id,website.id);
+ await call('save_project',{...project,revision:1,request_id:crypto.randomUUID(),notify:false,message:''});
+ assert.equal((await attention(actors.owner)).counts.feedback,undefined);
  const {rows}=await db.query("select body from netbud.owner_mail where subject like 'Custom project update%'");
  assert.equal(rows.length,1);
  assert.equal(rows[0].body.includes(project.preview_url),false);

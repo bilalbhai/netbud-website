@@ -73,7 +73,11 @@ try{
      previews:{paid:2,website_quotes_started:1,website_quotes_accepted:1,website_payments_recorded:0}};
     return route.fulfill({json:data});
    }
-   if(url.pathname==='/api/admin/reporting')return route.fulfill({json:{counts:{review:1},rows:[{record_id:crypto.randomUUID(),section:'orders',reason:'review',reference:'620221412',changed_at:'2026-12-01T11:00:00Z'}]}});
+   if(url.pathname==='/api/admin/reporting')return route.fulfill({json:{counts:{review:1,artwork:1,feedback:1},rows:[
+    {record_id:quoteOrder.id,section:'orders',reason:'review',reference:quoteOrder.reference,changed_at:quoteOrder.date},
+    {record_id:quoteOrder.id,section:'artwork',reason:'artwork',reference:quoteOrder.reference,changed_at:quoteOrder.date},
+    {record_id:quoteOrder.id,section:'projects',reason:'feedback',reference:quoteOrder.reference,changed_at:quoteOrder.date}
+   ]}});
    if(url.pathname==='/api/admin/overview')return route.fulfill({json:{new_orders:1}});
    if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'||fulfilmentView?[quoteOrder]:[]}});
    if(url.pathname==='/api/admin/order')return route.fulfill({json:fulfilmentView?
@@ -111,7 +115,10 @@ try{
     return route.fulfill({json:contact});
    }
    if(url.pathname==='/api/admin/workspace'){
-    if(route.request().method()==='GET')return route.fulfill({json:url.searchParams.get('kind')==='projects'?[website]:[artwork]});
+    if(route.request().method()==='GET'){
+     if(url.searchParams.has('focus_order'))assert.equal(url.searchParams.get('focus_order'),quoteOrder.id);
+     return route.fulfill({json:url.searchParams.get('kind')==='projects'?[website]:[artwork]});
+    }
     const {action,data}=route.request().postDataJSON();
     if(action==='save_project'){
      assert.equal(data.stage,'client_review');
@@ -361,8 +368,11 @@ try{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
   if(process.env.NETBUD_VERIFY_PROJECTS==='true'){
-   await page.goto(origin+'/admin/?project-test#projects');
-   await page.getByText(website.reference+' · '+website.items+' · '+website.customer,{exact:true}).click();
+   await page.goto(origin+'/admin/?project-test#overview');
+   await page.getByRole('button',{name:'Open artwork job',exact:true}).click();
+   await page.getByRole('button',{name:'Request artwork by email',exact:true}).waitFor();
+   await page.goto(origin+'/admin/?project-test#overview');
+   await page.getByRole('button',{name:'Review project feedback',exact:true}).click();
    await page.getByRole('combobox',{name:'Project stage',exact:true}).selectOption('client_review');
    await page.getByLabel('Brief agreed',{exact:true}).check();
    await page.getByLabel('Private HTTPS preview link',{exact:true}).fill('https://preview.example.test/private-layout');

@@ -128,7 +128,7 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
   const params=Object.fromEntries(u.searchParams);keys(params,['view','from','to']);
   if(params.view==='attention'){
    if(params.from||params.to)fail(400,'invalid_input');
-   return reply(200,await repo.rpc('netbud_owner_reporting',{p_actor:identity.id,p_action:'attention'}));
+   return reply(200,await repo.rpc('netbud_owner_attention',{p_actor:identity.id}));
   }
   const validDate=value=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value||'')&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
   if(!['analytics','projects'].includes(params.view)||!validDate(params.from)||!validDate(params.to)||params.to<params.from||Date.parse(params.to)-Date.parse(params.from)>366*86400000)
@@ -213,9 +213,11 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
  }
  if(path==='/api/admin/workspace'&&media){
   if(request.method==='GET'){
-   const input=Object.fromEntries(u.searchParams);keys(input,['kind']);
+   const input=Object.fromEntries(u.searchParams);keys(input,['kind','focus_order']);
    if(!['artwork','projects'].includes(input.kind))fail(400,'invalid_input');
-   return reply(200,await repo.rpc('netbud_owner_work',{p_actor:identity.id,p_action:input.kind}));
+   if(input.focus_order)uuid(input.focus_order);
+   return reply(200,await repo.rpc('netbud_owner_work',{p_actor:identity.id,p_action:input.kind,
+    p_data:input.focus_order?{focus_order:input.focus_order}:{}}));
   }
   if(request.method==='POST'){
    const input=await body();keys(input,['action','data']);
