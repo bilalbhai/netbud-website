@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
   const count = 300, openingHold = 22;
-  const lookahead = 24, trailing = 6, openingBuffer = 4, fetchLimit = 6, decodeLimit = 2;
+  const lookahead = 24, trailing = 24, openingBuffer = 4, fetchLimit = 6, decodeLimit = 2;
   const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
   let direction = 1, animation = 0, dirty = true, canvas, context, observer;
@@ -122,9 +122,17 @@ document.addEventListener('DOMContentLoaded', () => {
   function decodeWindow() {
     if (frame <= openingHold) return frame <= openingHold - 4 ? [] :
       Array.from({ length: openingBuffer }, (_, i) => openingHold + i + 1);
-    if (frame === count) return [count, count - 1];
-    return [frame, frame - direction, frame + direction, frame + direction * 2,
-      frame - direction * 2, frame + direction * 3, frame + direction * 4];
+    // A cold connection can deliver frames more than two positions late.
+    // Keep the best available frame on the way to the scroll target eligible.
+    const lower = Math.min(painted, frame);
+    const upper = Math.max(painted, frame);
+    let fallback = painted;
+    for (const n of encoded.keys()) {
+      if (n >= lower && n <= upper && !failed.has(n) && Math.abs(n - frame) < Math.abs(fallback - frame)) fallback = n;
+    }
+    if (frame === count) return [count, fallback, count - 1];
+    return [frame, fallback, frame + direction, frame + direction * 2,
+      frame - direction, frame + direction * 3, frame + direction * 4];
   }
 
   function buffer() {
