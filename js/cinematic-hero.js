@@ -23,7 +23,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const skip = hero.querySelector('.cinematic-skip');
   const services = document.getElementById('services');
   const count = 300;
-  const cache = new Map(), pending = new Map(), failed = new Set();
+  const lookahead = 24, trailing = 6, fetchLimit = 6, decodeLimit = 2;
+  const encoded = new Map(), cache = new Map(), pending = new Map(), decoding = new Map(), failed = new Set();
   let enabled = false, start = 0, distance = 1, frame = 1, painted = 1;
   let direction = 1, animation = 0, dirty = true, canvas, context, observer;
 
@@ -37,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hero.style.setProperty('--hero-header', offset + 'px');
     const heroTop = hero.getBoundingClientRect().top + scrollY;
     const stageHeight = stage.offsetHeight;
-    // Triple the original scroll range after accounting for the actual pinned stage and header.
+    // Account for the pinned stage and header when mapping scroll to the frame sequence.
     hero.style.setProperty('--hero-stage-height', stageHeight + 'px');
     hero.style.setProperty('--hero-offset-loss', Math.max(0, offset - heroTop) + 'px');
     start = Math.max(0, heroTop - offset);
@@ -86,22 +87,63 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!response.ok) throw Error('Frame unavailable');
         return response.blob();
       })
-      .then(blob => controller.signal.aborted ? null : createImageBitmap(blob))
-      .then(bitmap => {
-        if (!bitmap) return;
-        if (controller.signal.aborted || !enabled) { bitmap.close(); return; }
-        cache.set(n, bitmap);
-        while (cache.size > 7) {
-          const furthest = [...cache.keys()].reduce((a, b) => Math.abs(b - frame) > Math.abs(a - frame) ? b : a);
-          cache.get(furthest).close();
-          cache.delete(furthest);
-        }
+      .then(blob => {
+        if (!controller.signal.aborted && enabled) encoded.set(n, blob);
       })
       .catch(() => { if (!controller.signal.aborted) failed.add(n); })
       .finally(() => {
         if (pending.get(n) === controller) pending.delete(n);
         schedule();
       });
+  }
+
+  function decode(n) {
+    const token = {};
+    decoding.set(n, token);
+    createImageBitmap(encoded.get(n))
+      .then(bitmap => {
+        if (decoding.get(n) !== token || !decodeWindow().includes(n)) { bitmap.close(); return; }
+        cache.set(n, bitmap);
+      })
+      .catch(() => { if (decoding.get(n) === token) failed.add(n); })
+      .finally(() => {
+        if (decoding.get(n) === token) decoding.delete(n);
+        schedule();
+      });
+  }
+
+  function inWindow(n) {
+    const offset = direction * (n - frame);
+    return offset >= -trailing && offset <= lookahead;
+  }
+
+  function decodeWindow() {
+    if (frame === 1) return [2, 5];
+    if (frame === count) return [count, count - 1];
+    return [frame, frame - direction, frame + direction, frame + direction * 2,
+      frame - direction * 2, frame + direction * 3, frame + direction * 4];
+  }
+
+  function buffer() {
+    // Fetch compressed frames farther into the scroll than we decode, keeping
+    // the bitmap limit independent of the distance covered by the network.
+    for (const [n, request] of pending) if (!inWindow(n)) request.abort();
+    for (const n of encoded.keys()) if (!inWindow(n)) encoded.delete(n);
+    const near = decodeWindow();
+    for (const [n, bitmap] of cache) {
+      if (!near.includes(n)) { bitmap.close(); cache.delete(n); }
+    }
+    for (const n of near) {
+      if (decoding.size >= decodeLimit) break;
+      if (encoded.has(n) && !cache.has(n) && !decoding.has(n) && !failed.has(n)) decode(n);
+    }
+    const ahead = frame === 1 || frame === count ? near :
+      Array.from({ length: lookahead + 1 }, (_, i) => frame + direction * i);
+    for (const n of ahead) {
+      if (pending.size >= fetchLimit) break;
+      if (n > 1 && n <= count && !encoded.has(n) && !cache.has(n) && !pending.has(n) &&
+          !decoding.has(n) && !failed.has(n)) load(n);
+    }
   }
 
   function update() {
@@ -113,13 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hero.dataset.requestedFrame = String(frame);
     draw();
     if (scrollY < start - innerHeight || scrollY > start + distance + innerHeight) return;
-    const sequence = frame === 1 ? [2, 5] : frame === count ? [count, count - 1] :
-      [frame, frame + direction, frame + direction * 2, frame - direction * 2];
-    for (const [n, request] of pending) if (Math.abs(n - frame) > 12) request.abort();
-    for (const n of sequence) {
-      if (pending.size >= 3) break;
-      if (n > 1 && n <= count && !cache.has(n) && !pending.has(n) && !failed.has(n)) load(n);
-    }
+    buffer();
   }
 
   function reset() {
@@ -145,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
       animation = 0;
       for (const request of pending.values()) request.abort();
       for (const bitmap of cache.values()) bitmap.close();
-      pending.clear(); cache.clear(); failed.clear();
+      pending.clear(); decoding.clear(); encoded.clear(); cache.clear(); failed.clear();
       observer.disconnect();
       canvas.remove();
       canvas.width = canvas.height = 0;
