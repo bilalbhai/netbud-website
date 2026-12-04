@@ -205,6 +205,35 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(200,await repo.rpc('netbud_owner_fulfilment',{p_actor:identity.id,p_action:action,p_data:data}));
   }
  }
+ if(path==='/api/admin/workspace'&&media){
+  if(request.method==='GET'){
+   const input=Object.fromEntries(u.searchParams);keys(input,['kind']);
+   if(!['artwork','projects'].includes(input.kind))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_work',{p_actor:identity.id,p_action:input.kind}));
+  }
+  if(request.method==='POST'){
+   const input=await body();keys(input,['action','data']);
+   const {action,data}=input;
+   if(action==='request_artwork'){
+    keys(data,['order_id','item_id','request_id','message']);uuid(data.item_id);
+   }else if(action==='save_project'){
+    keys(data,['order_id','request_id','revision','stage','checklist','preview_url','message','notify']);
+    if(!Number.isSafeInteger(data.revision)||data.revision<0||data.revision>=2147483647||typeof data.notify!=='boolean'||
+     !Array.isArray(data.checklist)||data.checklist.length>6||
+     data.checklist.some(v=>!['brief','copy','design','build','client_review','launch'].includes(v)))fail(400,'invalid_input');
+    text(data.stage,1,20);
+    if(typeof data.preview_url!=='string'||data.preview_url.length>1000)fail(400,'invalid_input');
+    if(data.preview_url){
+     let url;
+     try{url=new URL(data.preview_url);}catch{fail(400,'invalid_input');}
+     if(url.protocol!=='https:'||url.username||url.password)fail(400,'invalid_input');
+    }
+   }else fail(400,'invalid_input');
+   uuid(data.order_id);uuid(data.request_id);
+   if(typeof data.message!=='string'||data.message.length>1000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(data.message))fail(400,'invalid_input');
+   return reply(200,await repo.rpc('netbud_owner_work',{p_actor:identity.id,p_action:action,p_data:data}));
+  }
+ }
  if(path==='/api/admin/business-export'&&request.method==='GET'){
   if(!Number.isFinite(identity.mfaAt)||Math.abs(Date.now()/1000-identity.mfaAt)>600)fail(403,'fresh_mfa_required');
   const query=Object.fromEntries(u.searchParams);keys(query,['kind','from','to','page']);

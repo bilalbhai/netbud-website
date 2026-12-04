@@ -69,6 +69,32 @@ function orderCard(parent,o,{config,work},compact=false){
  return card;
 }
 export function clearDashboard(){for(const id of ['orders','recent-orders','overview-metrics','projects','quotes-payments','artwork-files','documents','addresses','next-action','latest-updates'])$(id)?.replaceChildren();if($('customer-name'))$('customer-name').textContent='Your account';if($('account-avatar'))$('account-avatar').textContent='NB';}
+function websiteProgress(card,project,order,options){
+ const panel=el('section',undefined,card,'quote-card');
+ el('h3','Website progress',panel);badge(panel,project.stage);
+ const preview=safeLink(project.preview_url);
+ if(preview){
+  const link=el('a','Open your website preview ↗',panel,'button-link');
+  link.href=preview;link.target='_blank';link.rel='noopener noreferrer';
+ }
+ for(const feedback of project.feedback||[])el('p',date(feedback.created_at)+' · '+feedback.feedback,panel);
+ if(!['received','accepted'].includes(order.status))return;
+ const channel=el('details',undefined,panel);
+ el('summary','Share project feedback',channel);
+ const form=el('form',undefined,channel),label=el('label','Your feedback',form);
+ const field=el('textarea',undefined,label);field.required=true;field.maxLength=2000;field.rows=4;
+ const submit=el('button','Save feedback',form,'secondary-button');submit.type='submit';
+ let pending=null;
+ form.onsubmit=event=>{
+  event.preventDefault();const message=field.value.trim();if(!message)return;
+  if(pending?.message!==message)pending={message,request_id:crypto.randomUUID()};
+  options.work(async()=>{
+   submit.disabled=true;
+   try{await options.api('project-feedback',{id:order.id,...pending});await options.reload();}
+   finally{submit.disabled=false;}
+  });
+ };
+}
 export function renderDashboard(orders,options){
  clearDashboard();const profile=options.profile||{},name=[profile.first_name,profile.last_name].filter(Boolean).join(' ');if($('customer-name'))$('customer-name').textContent=name||'Your account';if($('account-avatar'))$('account-avatar').textContent=([profile.first_name?.[0],profile.last_name?.[0]].filter(Boolean).join('')||'NB').toUpperCase();
  const next=nextStep(orders);if(next&&$('next-action')){const box=el('section',undefined,$('next-action'),'next-action-card');const copy=el('div',undefined,box);el('span','YOUR NEXT STEP',copy,'eyebrow');el('h2',next.title,copy);el('p',next.copy,copy);if(next.url){const a=el('a',next.cta+' ↗',box,'button-link');a.href=next.url;a.target='_blank';a.rel='noopener noreferrer';}else action(box,next.cta+' →',()=>openSection(next.section));}
@@ -78,8 +104,9 @@ export function renderDashboard(orders,options){
  if(!orders.length)empty($('recent-orders'),'Your next step starts here.','Your orders and projects will appear here once placed with your verified email.');else orders.slice(0,3).forEach(o=>orderCard($('recent-orders'),o,options,true));
  function filterOrders(){const filter=$('order-filter').value,term=($('order-search')?.value||'').trim().toLowerCase();const shown=orders.filter(o=>(filter==='all'||(filter==='complete'?o.status==='completed':!['completed','rejected','cancelled'].includes(o.status)))&&(!term||[o.reference,...(o.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(term)));$('orders').replaceChildren();if(!shown.length)empty($('orders'),'No matching orders','Try a different search or filter.',null);shown.forEach(o=>orderCard($('orders'),o,options));}
  $('order-filter').onchange=filterOrders;if($('order-search'))$('order-search').oninput=filterOrders;filterOrders();
- const projects=orders.filter(o=>o.homepage_preview||o.delivery==='none');if(!projects.length)empty($('projects'),'Space for your next big idea.','Your homepage previews and website projects will appear here.','/homepage-preview/','Explore the A$50 homepage preview');
- for(const o of projects){const card=orderCard($('projects'),o,options);const url=safeLink(o.homepage_preview?.preview_url);if(url){const a=el('a','Open your homepage preview ↗',card,'button-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';}}
+ const work=new Map((Array.isArray(options.websiteProjects)?options.websiteProjects:[]).map(row=>[row.order_id,row]));
+ const projects=orders.filter(o=>o.homepage_preview||o.delivery==='none'||work.has(o.id));if(!projects.length)empty($('projects'),'Space for your next big idea.','Your homepage previews and website projects will appear here.','/homepage-preview/','Explore the A$50 homepage preview');
+ for(const o of projects){const card=orderCard($('projects'),o,options);const url=safeLink(o.homepage_preview?.preview_url);if(url){const a=el('a','Open your homepage preview ↗',card,'button-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';}if(work.has(o.id))websiteProgress(card,work.get(o.id),o,options);}
  if(!orders.length)empty($('quotes-payments'),'You’re all up to date.','Quotes and balances will appear here when an order is placed.');
  for(const o of orders){const box=el('article',undefined,$('quotes-payments'),'panel');el('h2',orderTitle(o.reference),box,'order-reference');const p=o.payment_summary;if(p){badge(box,p.state);el('p','Recorded order total '+money(o.total_cents)+' · Outstanding '+money(p.outstanding_cents),box);}else el('p','No payment status has been recorded.',box);
   for(const q of o.quotes||[]){

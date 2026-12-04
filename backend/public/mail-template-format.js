@@ -5,7 +5,10 @@ export const editableMailTypes = Object.freeze({
   order_completed: 'Order completed',
   quote_prepared: 'Quotation sent',
   request_artwork: 'Artwork requested',
-  tracking_details: 'Dispatch and tracking'
+  tracking_details: 'Dispatch and tracking',
+  pickup_scheduled: 'Pickup appointment',
+  delivery_confirmed: 'Delivery confirmed',
+  website_project_update: 'Website project update'
 });
 
 export function mailTemplateProblem(subject, body) {

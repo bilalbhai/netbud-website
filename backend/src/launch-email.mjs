@@ -82,6 +82,15 @@ export function renderMail(message,context,code){
 }
 export function previewCustomerMail(kind,template){
  if(!Object.hasOwn(editableMailTypes,kind))fail(400,'invalid_input');
+ const workflow={
+  pickup_scheduled:['Pickup appointment for NetBud order 620221401','Pickup arranged for 19 December at 2 pm Sydney time. Sign in to review your collection instructions.'],
+  delivery_confirmed:['Delivery confirmed for NetBud order 620221401','NetBud recorded delivery of your shipment on 20 December. Tracking number: EXAMPLE123.'],
+  website_project_update:['Website project update · NetBud order 620221401','Your website is ready for review. Sign in at https://www.netbud.com.au/account/#projects to open the shared preview.']
+ }[kind];
+ if(workflow){
+  const email={to:'example@example.test',subject:workflow[0],text:workflow[1]};
+  return template?applyMailTemplate(template,'620221401',email):email;
+ }
  return renderMail({message_type:kind,recipient:'example@example.test'},{
   reference:'620221401',production:true,account_url:'https://www.netbud.com.au/account/',
   order:{delivery:'shipping',items:[{quantity:1,name:'Example business card'}],total_cents:5599,payment_summary:{state:'pending'}},

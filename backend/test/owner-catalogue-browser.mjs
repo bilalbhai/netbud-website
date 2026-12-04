@@ -43,6 +43,9 @@ try{
   const contact={id:'a0000000-0000-4000-8000-000000000016',version:'a'.repeat(32),first_name:'Example',last_name:'Buyer',email:'client@example.test',phone:'+61491570156',business:null};
   const enquiry={id:'a0000000-0000-4000-8000-000000000017',date:quoteOrder.date,status:'new',type:'Web design',source:'https://example.test/contact',
    fields:{name:'Buyer enquiry',email:'client@example.test',phone:'0491570156',message:'Request for a synthetic website quote.'}};
+  const website={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,items:'Website design',stage:null,revision:0};
+  const artwork={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,product:'NFC card',artwork_status:'awaiting',
+   item_id:'a0000000-0000-4000-8000-000000000022'};
   let settings={revision:0,shipping_cents:1495,free_shipping_cents:9900,shipping_enabled:true,pickup_enabled:true,
    pickup_label:null,contact_email:null,contact_phone:null,whatsapp:null,hours:null,socials:{}};
   const errors=[];
@@ -90,6 +93,18 @@ try{
     }
     return route.fulfill({json:contact});
    }
+   if(url.pathname==='/api/admin/workspace'){
+    if(route.request().method()==='GET')return route.fulfill({json:url.searchParams.get('kind')==='projects'?[website]:[artwork]});
+    const {action,data}=route.request().postDataJSON();
+    if(action==='save_project'){
+     assert.equal(data.stage,'client_review');
+     assert.deepEqual(data.checklist,['brief']);
+     Object.assign(website,data,{revision:1});
+     return route.fulfill({json:{revision:1,queued:true}});
+    }
+    assert.equal(action,'request_artwork');assert.equal(data.item_id,artwork.item_id);
+    return route.fulfill({json:{queued:true}});
+   }
    if(url.pathname==='/api/admin/quote-proposals'){
     if(route.request().method()==='GET')return route.fulfill({json:proposals});
     const {action,data}=route.request().postDataJSON();
@@ -104,6 +119,12 @@ try{
    }
    if(url.pathname==='/api/customer/config')return route.fulfill({json:{orderingEnabled:true,paymentsEnabled:false}});
    if(url.pathname==='/api/customer/session')return route.fulfill({json:{email:'client@example.test',profile:{first_name:'Example',last_name:'Buyer',phone:'0491570156',complete:true}}});
+   if(url.pathname==='/api/customer/project-list')return route.fulfill({json:website.stage?[website]:[]});
+   if(url.pathname==='/api/customer/project-feedback'){
+    const data=route.request().postDataJSON();assert.equal(data.id,website.order_id);
+    website.feedback=[{feedback:data.message,created_at:quoteOrder.date}];
+    return route.fulfill({json:{recorded:true}});
+   }
    if(url.pathname==='/api/customer/orders'){
     const records=proposals.map(p=>({id:p.id,version:p.version,scope:p.contents.scope,terms:p.contents.terms,
      expires_at:p.expires_at,proposal:true,total_cents:p.published_total_cents,status:customerDecision||p.status,
@@ -303,6 +324,31 @@ try{
    page.once('dialog',dialog=>dialog.accept());
    await page.getByRole('button',{name:pickup?'Save pickup and notify customer':'Record delivery and notify customer',exact:true}).click();
    await page.getByText('Update recorded. Customer notification queued.',{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  if(process.env.NETBUD_VERIFY_PROJECTS==='true'){
+   await page.goto(origin+'/admin/?project-test#projects');
+   await page.getByText(website.reference+' · '+website.items+' · '+website.customer,{exact:true}).click();
+   await page.getByRole('combobox',{name:'Project stage',exact:true}).selectOption('client_review');
+   await page.getByLabel('Brief agreed',{exact:true}).check();
+   await page.getByLabel('Private HTTPS preview link',{exact:true}).fill('https://preview.example.test/private-layout');
+   await page.getByLabel('Customer progress update (optional)',{exact:true}).fill('Synthetic progress.');
+   await page.getByLabel('Email this project update to the customer',{exact:true}).check();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Save project',exact:true}).click();
+   await page.getByText('Project saved. Update queued.',{exact:true}).waitFor();
+   if(width<821)await page.locator('#owner-menu').click();
+   await page.locator('#artwork-tab').click();
+   await page.getByText(artwork.reference+' · '+artwork.product+' · '+artwork.customer,{exact:true}).click();
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Request artwork by email',exact:true}).click();
+   await page.getByText('Artwork request queued.',{exact:true}).waitFor();
+   await page.goto(origin+'/account/#projects');
+   await page.getByRole('link',{name:'Open your website preview ↗',exact:true}).waitFor();
+   await page.getByText('Share project feedback',{exact:true}).click();
+   await page.getByLabel('Your feedback',{exact:true}).fill('Synthetic project feedback.');
+   await page.getByRole('button',{name:'Save feedback',exact:true}).click();
+   await page.getByText(/Synthetic project feedback\.$/).waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
   await page.goto(origin+'/shop/');
