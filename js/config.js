@@ -35,8 +35,8 @@ window.NETBUD_CONFIG = {
   formDeliveryVerified: true, // Owner confirmed activation and receipt of a second test enquiry on 17 November 2026.
   googleTagManagerId: "GTM-N9B3W4F5",
   googleAnalyticsId: "G-4L3JN7WC5M", // Approved GA4 property; GTM is the only loader.
-  analyticsEnabled: false, // Launch safeguard: published Google privacy settings remain unverified.
-  analyticsContainerReviewed: false, // Re-enable only after the container privacy review and consented verification.
+  analyticsEnabled: true, // The analytics loader still requires an explicit visitor opt-in.
+  analyticsContainerReviewed: true, // GTM version 3 disables user-provided data and automatic event detection.
   analyticsAllowedOrigins: ["https://netbud.com.au", "https://www.netbud.com.au"],
   analyticsCampaignAllowlist: {}, // Approved public UTM values only; unknown URL data disables tracking.
   hostedPaymentLinks: [], // Optional [{ label: "Pay an agreed invoice", url: "https://…" }]. Only add genuine links.
