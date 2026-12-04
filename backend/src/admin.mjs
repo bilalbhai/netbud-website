@@ -187,6 +187,11 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    return reply(200,await repo.rpc('netbud_owner_contact',{p_actor:identity.id,p_action:'save',p_data:input}));
   }
  }
+ if(path==='/api/admin/pickup-queue'&&media&&request.method==='GET'){
+  const input=Object.fromEntries(u.searchParams);keys(input,['status','page']);
+  if(!['all','awaiting','scheduled','past'].includes(input.status)||!/^(?:[1-9][0-9]{0,2}|1000)$/.test(input.page||''))fail(400,'invalid_input');
+  return reply(200,await repo.rpc('netbud_owner_pickup_queue',{p_actor:identity.id,p_status:input.status,p_page:Number(input.page)}));
+ }
  if(path==='/api/admin/fulfilment-followup'&&media){
   if(request.method==='GET'){
    const input=Object.fromEntries(u.searchParams);keys(input,['order_id']);uuid(input.order_id);

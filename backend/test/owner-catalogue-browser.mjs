@@ -78,6 +78,13 @@ try{
    if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'||fulfilmentView?[quoteOrder]:[]}});
    if(url.pathname==='/api/admin/order')return route.fulfill({json:fulfilmentView?
     {...quoteOrder,status:'accepted',delivery:pickup?'pickup':'shipping',items:[],shipments:[delivery]}:quoteOrder});
+   if(url.pathname==='/api/admin/pickup-queue'){
+    const status=url.searchParams.get('status');
+    assert.equal(url.searchParams.get('page'),'1');
+    const rows=status==='past'?[]:[{order_id:quoteOrder.id,delivery_id:delivery.id,reference:quoteOrder.reference,
+     customer:quoteOrder.name,status:'awaiting',appointment_at:null}];
+    return route.fulfill({json:{rows,has_more:false}});
+   }
    if(url.pathname==='/api/admin/fulfilment-followup'){
     if(route.request().method()==='GET')return route.fulfill({json:followups});
     const {action,data}=route.request().postDataJSON();
@@ -333,9 +340,19 @@ try{
   }
   if(process.env.NETBUD_VERIFY_FULFILMENT==='true'){
    fulfilmentView=true;
-   await page.goto(origin+'/admin/?fulfilment-test#orders');
-   await page.getByRole('button',{name:'Open '+quoteOrder.reference,exact:true}).click();
-   await page.locator('#detail summary').getByText(pickup?'Pickup scheduling':'Delivery confirmation',{exact:true}).click();
+   if(pickup){
+    await page.goto(origin+'/admin/?fulfilment-test#pickups');
+    const filter=page.getByRole('combobox',{name:'Appointment status',exact:true});
+    await filter.selectOption('past');
+    await page.getByText('No ready pickups match this filter.',{exact:true}).waitFor();
+    await filter.selectOption('awaiting');
+    await page.getByRole('button',{name:'Open pickup scheduling for '+quoteOrder.reference,exact:true}).click();
+    assert.equal(await page.getByRole('combobox',{name:'Pickup record',exact:true}).inputValue(),delivery.id);
+   }else{
+    await page.goto(origin+'/admin/?fulfilment-test#orders');
+    await page.getByRole('button',{name:'Open '+quoteOrder.reference,exact:true}).click();
+    await page.locator('#detail summary').getByText('Delivery confirmation',{exact:true}).click();
+   }
    await page.getByLabel(pickup?'Appointment (device time)':'Actual delivery (device time)',{exact:true}).fill('2026-12-04T15:00');
    await page.getByLabel(pickup?'Private pickup instructions for the customer':'Private evidence or confirmation reference',{exact:true}).fill('Synthetic reference checked.');
    page.once('dialog',dialog=>dialog.accept());
