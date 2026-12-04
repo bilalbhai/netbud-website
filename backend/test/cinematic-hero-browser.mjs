@@ -145,12 +145,13 @@ try {
       const offset = parseFloat(getComputedStyle(stage).top);
       const range = () => Math.round(top + node.offsetHeight - stage.offsetHeight - offset - Math.max(0, top - offset));
       const current = range();
-      node.style.height = '250svh';
+      node.style.height = 'calc(750svh - 2 * var(--hero-stage-height) - 2 * var(--hero-offset-loss))';
       const previous = range();
       node.style.removeProperty('height');
       return { previous, current };
     });
-    assert.ok(Math.abs(ranges.current / ranges.previous - 3) < .015, JSON.stringify(ranges));
+    const speedIncrease = ranges.previous / ranges.current - 1;
+    assert.ok(speedIncrease >= .15 && speedIncrease <= .20, JSON.stringify(ranges));
     await scroll(page, 0);
     assert.equal(await hero.getAttribute('data-rendered-frame'), '1');
     assert.equal(await hero.locator('canvas').isVisible(), false);
@@ -185,9 +186,10 @@ try {
       await page.waitForTimeout(200);
       assert.equal(requests.length, switched);
       await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => document.querySelector('[data-cinematic-hero]')?.dataset.requestedFrame);
       await scroll(page, .25);
     }
-    console.log(JSON.stringify({ name, ...ranges, forward: true, reverse: true }));
+    console.log(JSON.stringify({ name, ...ranges, speedIncrease, forward: true, reverse: true }));
     await context.close();
   }
   const iPad = { hasTouch: true, userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' };
@@ -201,6 +203,7 @@ try {
     const geometry = await layout(page);
     assert.ok(geometry.poster.includes(mobilePoster));
     assert.ok(geometry.art.top >= geometry.copy.bottom - 1);
+    assert.ok(Math.abs(geometry.art.left - (width - geometry.art.right)) <= 1, JSON.stringify(geometry.art));
     assert.equal(geometry.position, 'relative');
     assert.ok(Math.abs(geometry.stage - geometry.outer) <= 1);
     assert.equal(await hero.locator('canvas').count(), 0);
