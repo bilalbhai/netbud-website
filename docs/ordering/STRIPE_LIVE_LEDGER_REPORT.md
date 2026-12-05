@@ -1,5 +1,15 @@
 # NetBud LIVE payment implementation — 1 December 2026
 
+## Production activation — 5 December 2026
+
+- Enabled the production payment policy on `qaydlwohoeumjxbsihcf` at 15:15 Sydney time after checking intake, recovery, business, email and bot readiness. The database audit records `stripe_live_policy_enabled`. Stripe confirmed that the pinned account can accept card charges and has no outstanding verification requirements.
+- Created one A$50 LIVE operator verification Checkout Session in Stripe for synthetic order `620221401`. Confirmed AUD, the order and payment-attempt association, the exact Stripe-hosted destination, and the NetBud cancel and return URLs. Expired it unpaid. The signed expiry webhook linked the session to the correct attempt, and the production Worker fetched Stripe's canonical record. After the replay, Stripe reported zero pending webhook deliveries and Supabase held one event and zero payments or receipts. The synthetic order was cancelled, with its history retained and both unattempted notifications expired.
+- Live estimates passed for Google Review Card shipping, Business Card pickup, mixed-cart free shipping and a quote-only service. An authenticated customer checkout and the guest preview's browser-to-Stripe step could not be independently confirmed. Turnstile rejected the automated browser before it submitted checkout. The operator verification used Stripe CLI for creation and the production Worker for reconciliation, so it verifies the deployed key's read path. No real charge or paid live event was attempted.
+- Added the customer quote deposit button and separate idempotency scope in `31d2731`, Cloudflare deployment `3a016b58`. The production customer RPC continues to require the existing authenticated server path. Tests verified the A$50 preview credit, eligible deposit, remaining balance, and rejection after refund. Mocked browser checkout and deposits passed at 375, 430, 768, 1024 and 1440 px. The live script fingerprints matched the reviewed release. The homepage and admin script matched the preceding deployment.
+- If the deposit interface regresses, restore Cloudflare deployment `240880df`. The additional private customer projection can stay installed. If new payment creation itself needs to be suspended, set the production payment policy to false and record the reason in the audit. Keep the live webhook available for outstanding sessions and history.
+
+## Original implementation record
+
 This extends the earlier production-preview checkpoint. **Ordering and real payments remain disabled. No live Session/charge, financial record or public ordering activation has been performed.**
 
 ## Implemented and locally tested
