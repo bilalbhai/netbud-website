@@ -239,6 +239,9 @@ async function openCustomer(customer){
   email.onclick=()=>openOrderComposer(rows[0].id);
  }else if(recipient){
   mountEmailComposer(section,{target:{customer_id:customer.id},recipient,defaultSubject:'NetBud · Your account'});
+ }else if(customer.email){
+  const email=el('a','Open an email draft',section);
+  email.href='mailto:'+encodeURIComponent(customer.email).replaceAll('%40','@')+'?subject='+encodeURIComponent('NetBud · Your account');
  }
  el('h3','Recent orders',section);
  if(!rows.length)el('p','No orders are linked to this account.',section);
