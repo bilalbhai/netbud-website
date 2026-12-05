@@ -48,7 +48,13 @@ class StripeMerchant {
   if(this.testOnly)return;
   const account=await this.request('account');
   if(account.id!==NETBUD_STRIPE_ACCOUNT)fail(503,'stripe_account_not_ready');
-  if(forCheckout&&(account.charges_enabled!==true||account.payouts_enabled!==true||account.requirements?.disabled_reason||!Array.isArray(account.requirements?.currently_due)||account.requirements.currently_due.length||!Array.isArray(account.requirements?.past_due)||account.requirements.past_due.length))fail(503,'stripe_account_not_ready');
+  // Restricted keys can omit verification details while still reporting the
+  // account's current ability to charge and pay out. Enforce any details Stripe provides.
+  const requirements=account.requirements;
+  if(forCheckout&&(account.charges_enabled!==true||account.payouts_enabled!==true||
+   (account.capabilities?.card_payments!=null&&account.capabilities.card_payments!=='active')||
+   (requirements!=null&&(requirements.disabled_reason||!Array.isArray(requirements.currently_due)||
+    requirements.currently_due.length||!Array.isArray(requirements.past_due)||requirements.past_due.length))))fail(503,'stripe_account_not_ready');
   if(forCheckout&&this.taxMode==='verified_stripe_tax'){
    const settings=await this.request('tax/settings'),registrations=await this.request('tax/registrations?status=active&limit=100');
    if(settings.livemode!==true||settings.status!=='active'||registrations.has_more!==false||!Array.isArray(registrations.data)||!registrations.data.some(r=>r.country==='AU'&&r.status==='active'))fail(503,'stripe_tax_review_required');

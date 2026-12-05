@@ -29,13 +29,24 @@ test('live Checkout checks account before one stable-key POST and preserves revi
 });
 
 test('wrong or restricted account, unverified tax and unsafe return origin cannot create a live session',async()=>{
- for(const change of [{id:'acct_other'},{charges_enabled:false},{payouts_enabled:false},{requirements:{currently_due:['business_type'],past_due:[],disabled_reason:null}}]){
+ for(const change of [{id:'acct_other'},{charges_enabled:false},{payouts_enabled:false},{charges_enabled:undefined,requirements:undefined},{capabilities:{card_payments:'inactive'},requirements:undefined},{requirements:{}},{requirements:{currently_due:['business_type'],past_due:[],disabled_reason:null}}]){
   let posts=0;const provider=new StripeLive(env,async(_url,options)=>{if(options.method==='POST')posts++;return Response.json({...account,...change});});
   await assert.rejects(provider.create(attempt,origin));assert.equal(posts,0);
  }
  const calls=[];const taxed=new StripeLive({...env,STRIPE_TAX_MODE:'verified_stripe_tax'},async(url,options)=>{calls.push(options.method);return Response.json(url.endsWith('/account')?account:url.endsWith('/tax/settings')?{livemode:true,status:'active'}:{data:[],has_more:false});});
  await assert.rejects(taxed.create(attempt,origin),e=>e.code==='stripe_tax_review_required');assert.ok(!calls.includes('POST'));
  await assert.rejects(new StripeLive(env,async()=>{throw Error('must not contact provider');}).create(attempt,'https://other.example'),e=>e.code==='origin_denied');
+});
+
+test('live Checkout accepts the restricted-key projection when the correct account explicitly enables charges and payouts',async()=>{
+ const {requirements,...restrictedAccount}=account;
+ const methods=[];
+ const provider=new StripeLive(env,async(_url,options)=>{
+  methods.push(options.method);
+  return Response.json(options.method==='GET'?restrictedAccount:session);
+ });
+ assert.equal((await provider.create(attempt,origin)).livemode,true);
+ assert.deepEqual(methods,['GET','POST']);
 });
 
 test('live response cannot bind a test session, wrong total, different order or hostile checkout URL',async()=>{
