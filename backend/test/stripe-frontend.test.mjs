@@ -9,14 +9,31 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const ownerSource=await readFile(new URL('../public/sandbox-payments.js',import.meta.url),'utf8');
 const guestSource=await readFile(new URL('../public/payment.js',import.meta.url),'utf8');
+const accountSource=await readFile(new URL('../public/customer-payments.js',import.meta.url),'utf8');
 const order='10000000-0000-4000-8000-000000000001';
 const stripeUrl='https://checkout.stripe.com/c/pay/cs_test_synthetic123?prefilled=true#StripeGeneratedFragment';
 const history=()=>Response.json({orders:[{id:order,reference:'NB-TEST'}],csrf:'synthetic-csrf'});
+test('customer deposit sends only the order, purpose and item with its own stable retry key',async()=>{
+ const item='10000000-0000-4000-8000-000000000042',calls=[],storage=new Map(),window={};
+ vm.runInNewContext(accountSource,{window,document:{getElementById:()=>null},crypto,AbortSignal,URL,
+  sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+  fetch:async(url,request)=>{calls.push([url,request]);return url.endsWith('/status')?Response.json([]):Response.json({checkout_url:null},{status:202});}
+ });
+ const start=window.NetBudCustomerPayments.start;
+ await assert.rejects(start(order,'620221401','invalid'),/unavailable/);
+ assert.equal(calls.length,0);
+ await assert.rejects(start(order,'620221401',item),/pending/);
+ await assert.rejects(start(order,'620221401',item),/pending/);
+ await assert.rejects(start(order,'620221401'),/pending/);
+ assert.deepEqual(JSON.parse(calls[1][1].body),{order_id:order,purpose:'deposit',item_id:item});
+ assert.equal(calls[1][1].headers['Idempotency-Key'],calls[3][1].headers['Idempotency-Key']);
+ assert.notEqual(calls[1][1].headers['Idempotency-Key'],calls[5][1].headers['Idempotency-Key']);
+});
 function setup(source,{path='/admin/payments/',hostname='netbud-staging.pages.dev',respond}={}){
  const nodes={},calls=[],redirects=[],buttons=[{disabled:false},{disabled:false}];
  function node(id){return nodes[id]||=( {value:'',textContent:'',hidden:false,disabled:false,children:[],append(value){this.children.push(value);},replaceChildren(){this.children=[];},querySelectorAll(){return buttons;}} );}
  node('order').value=order;node('purpose').value='balance';node('reference').value='nb-test';
- const window={location:{pathname:path,hostname,search:'?status=paid&session_id=untrusted-query',assign:url=>redirects.push(url)},NetBudStaff:{token:()=> 'synthetic-owner-token',bind:()=>{},logout:async()=>{}}};
+ const window={location:{pathname:path,hostname,search:'?status=paid&session_id=untrusted-query',assign:url=>redirects.push(url)},NetBudStaff:{accessToken:async()=> 'synthetic-owner-token',token:()=> 'synthetic-owner-token',bind:()=>{},logout:async()=>{}}};
  const context={window,document:{getElementById:node,createElement:()=>node(randomUUID())},Intl,URL,crypto,AbortSignal,fetch:async(url,init)=>{calls.push({url,init});return respond(url,init,calls.length);}};
  vm.runInNewContext(source,context);
  return {nodes,calls,redirects,submit:(action='checkout')=>node(source===ownerSource?'payment-form':'payment-status').onsubmit({preventDefault(){},submitter:{value:action}}),status:()=>node('status').onclick()};

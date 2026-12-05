@@ -133,7 +133,13 @@ export function renderDashboard(orders,options){
     }));
    }
   }
-  if(options.config.paymentsEnabled&&p?.outstanding_cents>0&&p.state!=='quote_pending'&&['received','accepted'].includes(o.status)&&window.NetBudCustomerPayments)action(box,'Pay outstanding balance securely',()=>options.work(()=>window.NetBudCustomerPayments.start(o.id,o.reference)));
+  if(options.config.paymentsEnabled&&p?.outstanding_cents>0&&p.state!=='quote_pending'&&['received','accepted'].includes(o.status)&&window.NetBudCustomerPayments){
+   for(const deposit of o.deposit_options||[]){
+    action(box,'Pay deposit for '+deposit.name+' · '+money(deposit.amount_cents),
+     ()=>options.work(()=>window.NetBudCustomerPayments.start(o.id,o.reference,deposit.item_id)));
+   }
+   action(box,'Pay outstanding balance securely',()=>options.work(()=>window.NetBudCustomerPayments.start(o.id,o.reference)));
+  }
  }
  const artwork=orders.filter(o=>o.items?.some(i=>i.artwork_status&&i.artwork_status!=='not_required'));if(!artwork.length)empty($('artwork-files'),'No artwork needed right now.','Artwork requirements and approval status will appear with relevant orders.',null);
  for(const o of artwork){const box=el('article',undefined,$('artwork-files'),'panel');el('h2',orderTitle(o.reference),box,'order-reference');for(const i of o.items||[])if(i.artwork_status&&i.artwork_status!=='not_required'){el('h3',i.name,box);badge(box,i.artwork_status);}el('p','For original image quality, email your artwork with your order number, name and phone number.',box);const a=el('a','Email artwork to orders@netbud.com.au ↗',box,'inline-link');a.href='mailto:orders@netbud.com.au?subject='+encodeURIComponent('Artwork · '+orderTitle(o.reference));const wa=el('a','WhatsApp NetBud ↗',box,'inline-link');wa.href='https://wa.me/61425714451?text='+encodeURIComponent('Artwork for '+orderTitle(o.reference));wa.target='_blank';wa.rel='noopener noreferrer';}
