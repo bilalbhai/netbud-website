@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE);
 const root=path.resolve(process.env.NETBUD_ADMIN_BUILD);
@@ -36,7 +37,7 @@ try{
   let manualDrafts=[];
   let proposals=[];
   let customerDecision=null;
-  let fulfilmentView=false;
+  let fulfilmentView=false,proofView=false;
   let followups=[];
   const pickup=width!==768;
   const delivery={id:'a0000000-0000-4000-8000-000000000018',status:pickup?'ready':'shipped',carrier:pickup?'pickup':'Australia Post',tracking:pickup?null:'SYNTH001'};
@@ -44,7 +45,7 @@ try{
   const enquiry={id:'a0000000-0000-4000-8000-000000000017',date:quoteOrder.date,status:'new',type:'Web design',source:'https://example.test/contact',
    fields:{name:'Buyer enquiry',email:'client@example.test',phone:'0491570156',message:'Request for a synthetic website quote.'}};
   const website={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,items:'Website design',stage:null,revision:0};
-  const artwork={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,product:'NFC card',artwork_status:'awaiting',
+  const artwork={order_id:quoteOrder.id,reference:quoteOrder.reference,customer:quoteOrder.name,product:'NFC card',artwork_status:'review',latest_proof:2,
    item_id:'a0000000-0000-4000-8000-000000000022'};
   const archivedStaff={user_id:'a0000000-0000-4000-8000-000000000023',display_name:'Example archived staff',email:'archived@example.test',
    role:'support',active:false,removed_at:quoteOrder.date};
@@ -81,7 +82,14 @@ try{
    if(url.pathname==='/api/admin/overview')return route.fulfill({json:{new_orders:1}});
    if(url.pathname==='/api/admin/orders')return route.fulfill({json:{rows:process.env.NETBUD_VERIFY_QUOTES==='true'||fulfilmentView?[quoteOrder]:[]}});
    if(url.pathname==='/api/admin/order')return route.fulfill({json:fulfilmentView?
-    {...quoteOrder,status:'accepted',delivery:pickup?'pickup':'shipping',items:[],shipments:[delivery]}:quoteOrder});
+    {...quoteOrder,status:'accepted',delivery:pickup?'pickup':'shipping',items:[],shipments:[delivery]}:proofView?
+    {...quoteOrder,status:'accepted',items:[
+     {id:quoteOrder.items[0].id,name:'Different physical item',quantity:1,physical:true,production:'pending',artwork:'review'},
+     {id:artwork.item_id,name:'NFC card',quantity:1,physical:true,production:'pending',artwork:'review'}],
+     manual_proofs:[
+      {id:'other-proof',item_id:quoteOrder.items[0].id,version:1},
+      {id:'old-proof',item_id:artwork.item_id,version:1},
+      {id:'latest-proof',item_id:artwork.item_id,version:2}]}:quoteOrder});
    if(url.pathname==='/api/admin/pickup-queue'){
     const status=url.searchParams.get('status');
     assert.equal(url.searchParams.get('page'),'1');
@@ -391,6 +399,19 @@ try{
    page.once('dialog',dialog=>dialog.accept());
    await page.getByRole('button',{name:'Request artwork by email',exact:true}).click();
    await page.getByText('Artwork request queued.',{exact:true}).waitFor();
+   proofView=true;
+   await page.getByRole('button',{name:'Record customer approval',exact:true}).click();
+   await page.locator('#f-proof_id').waitFor();
+   assert.equal(await page.locator('#f-item_id').inputValue(),artwork.item_id);
+   assert.deepEqual(await page.locator('#f-proof_id option').evaluateAll(options=>options.map(option=>option.value)),['','latest-proof']);
+   await page.locator('#f-item_id').selectOption(quoteOrder.items[0].id);
+   assert.deepEqual(await page.locator('#f-proof_id option').evaluateAll(options=>options.map(option=>option.value)),['','other-proof']);
+   await page.locator('#action').selectOption('proof_prepare');
+   const bytes=Buffer.from('Synthetic proof contents');
+   await page.getByLabel('Choose the reviewed proof file').setInputFiles({name:'proof.jpg',mimeType:'image/jpeg',buffer:bytes});
+   await page.getByText('File fingerprint added.',{exact:true}).waitFor();
+   assert.equal(await page.locator('[data-proof=sha256]').inputValue(),createHash('sha256').update(bytes).digest('hex'));
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
    await page.goto(origin+'/account/#projects');
    await page.getByRole('link',{name:'Open your website preview ↗',exact:true}).waitFor();
    await page.getByText('Share project feedback',{exact:true}).click();

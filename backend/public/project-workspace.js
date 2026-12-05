@@ -16,7 +16,7 @@ function check(parent,label,checked){
  wrap.append(document.createTextNode(label));return input;
 }
 
-export async function showProjectWorkspace({container,api,date,viewOrder,compose,kind,focusOrder}){
+export async function showProjectWorkspace({container,api,date,viewOrder,openProof,compose,kind,focusOrder}){
  container.replaceChildren();
  const filter=field(container,kind==='projects'?'Find website projects':'Find artwork jobs','input',{type:'search',maxLength:120});
  const status=add(container,'p',null,{role:'status'});
@@ -50,6 +50,10 @@ export async function showProjectWorkspace({container,api,date,viewOrder,compose
    if(kind==='artwork'){
     if(rec.latest_proof)add(panel,'p','Recorded proof version '+rec.latest_proof);
     if(rec.artwork_status==='approved')continue;
+    add(panel,'button','Register an emailed proof',{type:'button'}).onclick=()=>openProof(rec.order_id,rec.item_id,'proof_prepare');
+    if(rec.latest_proof&&rec.artwork_status==='review'){
+     add(panel,'button','Record customer approval',{type:'button'}).onclick=()=>openProof(rec.order_id,rec.item_id,'proof_approve');
+    }
     const form=add(panel,'form',null,{className:'catalogue-edit'});
     const message=field(form,'Artwork request notes (optional)','textarea',{rows:3,maxLength:1000});
     const send=add(form,'button','Request artwork by email',{type:'submit'});
