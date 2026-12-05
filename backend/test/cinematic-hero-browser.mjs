@@ -209,12 +209,7 @@ try {
     await scroll(page, 0);
 
     if (width === 1440) {
-      const skip = page.getByRole('link', { name: 'Skip animation', exact: true });
-      const skipBounds = await skip.boundingBox();
-      assert.ok(skipBounds && skipBounds.y >= 0 && skipBounds.y + skipBounds.height <= height);
-      await skip.focus();
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(() => location.hash === '#services' && document.activeElement?.id === 'services');
+      assert.equal(await hero.getByText('Skip animation', { exact: true }).count(), 0);
       await page.setViewportSize({ width: 820, height: 900 });
       await page.waitForFunction(() => !document.querySelector('[data-cinematic-hero] canvas'));
       await page.waitForFunction(() => performance.getEntriesByType('resource').some(entry =>
