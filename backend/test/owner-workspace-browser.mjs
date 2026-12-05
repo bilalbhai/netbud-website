@@ -17,7 +17,8 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 const owner={role:'owner',email:'owner@example.test'};
 const order={id:'10000000-0000-4000-8000-000000000001',reference:'620221401',name:'Example Customer',products:'Custom NFC Business Card',date:new Date(Date.now()-25*3600000).toISOString(),total:5599,received:0,outstanding:5599,payment:'pending',status:'received'};
 const label=process.env.NETBUD_ADMIN_LABEL;
-const output=path.resolve('docs/ordering/screenshots/owner-dashboard');await fs.mkdir(output,{recursive:true});
+const account={id:'90000000-0000-4000-8000-000000000009',name:'New account',email:'new@example.test',orders:0};
+const output=path.resolve(process.env.NETBUD_SCREENSHOT_DIR||'docs/ordering/screenshots/owner-dashboard');await fs.mkdir(output,{recursive:true});
 try{
  for(const width of [375,768,1440]){
   const context=await browser.newContext({viewport:{width,height:970}});
@@ -73,6 +74,12 @@ try{
       const request=route.request().postDataJSON();
       assert.equal(role,'owner');
       assert.equal(request.action,'send');
+      if(request.data.customer_id===account.id){
+        assert.equal(request.data.order_id,undefined);
+        assert.equal(request.data.expected_recipient,account.email);
+        assert.equal(request.data.body,'Welcome, synthetic customer.');
+        return route.fulfill({status:202,json:{id:account.id}});
+      }
       assert.equal(request.data.order_id,order.id);
       assert.equal(request.data.expected_recipient,'customer@example.test');
       assert.equal(request.data.body,'Synthetic order note.');
@@ -82,7 +89,9 @@ try{
     }
     assert.equal(route.request().method(),'GET');
     if(url.pathname==='/api/admin/communications'&&url.searchParams.get('scope')==='customer'){
-      assert.equal(role,'owner');assert.equal(url.searchParams.get('customer_id'),'90000000-0000-4000-8000-000000000005');
+      assert.equal(role,'owner');
+      if(url.searchParams.get('customer_id')===account.id)return route.fulfill({json:{rows:[],verified_recipient:account.email}});
+      assert.equal(url.searchParams.get('customer_id'),'90000000-0000-4000-8000-000000000005');
       return route.fulfill({json:{rows:[{...order,created_at:order.date}]}});
     }
     if(url.pathname==='/api/admin/business-export'){
@@ -90,16 +99,29 @@ try{
       assert.equal(url.searchParams.get('from'),'2026-12-01');
       return route.fulfill({contentType:'text/csv',body:'order_number\n620221401'});
     }
-    const data={session:{...owner,role,...(role==='designer'?{capabilities:[]}:{})},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[{id:'90000000-0000-4000-8000-000000000005',name:order.name,email:'customer@example.test',orders:1}]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
+    const data={session:{...owner,role,...(role==='designer'?{capabilities:[]}:{})},staff:[],overview:{new_orders:1,awaiting_acceptance:1,received_cents:0,outstanding_cents:5599,new_enquiries:0},orders:{rows:[order]},customers:{rows:[{id:'90000000-0000-4000-8000-000000000005',name:order.name,email:'customer@example.test',orders:1},account]},reports:{received_cents:0},enquiries:{rows:[]},operations:{mail:{failed:1,delivered:9}},communications:{rows:[{id:order.id,recipient:'customer@example.test',customer:order.name,order_number:order.reference,message_type:'personal_order_email',subject:'Your order update',status:'delivered',attempts:1,delivered_at:order.date}]},order:{...order,customer:{name:order.name,email:'customer@example.test'},delivery:'pickup',items:[]}};
     const resource=url.pathname.split('/').at(-1);
     if(role!=='owner'&&['staff','operations','customers','reports','orders'].includes(resource))throw Error('Staff UI requested forbidden '+resource);
     if(!Object.hasOwn(data,resource))throw Error('Unexpected API '+resource);
     return route.fulfill({json:data[resource]});
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(origin+'/admin/');await page.locator('#workspace').waitFor();
+  await page.goto(origin+'/admin/'+(label==='contact-email'?'#customers':''));await page.locator('#workspace').waitFor();
   if(label==='before'){await page.locator('#table tbody button').waitFor();await page.screenshot({path:path.join(output,'before-'+width+'.png')});await context.close();continue;}
   const checkOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  if(label==='contact-email'){
+   await page.getByRole('button',{name:'Open '+account.name,exact:true}).click();
+   await page.locator('#customer-detail').getByText('Send an email to this customer',{exact:true}).click();
+   await page.locator('#customer-detail').getByLabel('Message').fill('Welcome, synthetic customer.');
+   page.once('dialog',dialog=>dialog.accept());
+   await page.locator('#customer-detail').getByRole('button',{name:'Send email',exact:true}).click();
+   await page.locator('#customer-detail').getByText('Email queued.',{exact:false}).waitFor();
+   await checkOverflow();
+   assert.deepEqual(errors,[]);
+   console.log('Verified contact email at '+width+' px.');
+   await context.close();
+   continue;
+  }
   await page.getByText('Review overdue',{exact:false}).waitFor();await checkOverflow();
   await page.screenshot({path:path.join(output,label+'-overview-'+width+'.png')});
   await page.getByRole('button',{name:'Open '+order.reference,exact:true}).click();await page.locator('#detail h2').getByText('Order #620221401',{exact:true}).waitFor();

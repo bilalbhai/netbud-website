@@ -37,9 +37,11 @@ export function renderMail(message,context,code){
   if(message.recipient!=='bilal@netbud.com.au'||!test?.subject||!test?.body||/[\r\n]/.test(test.subject))throw Error('Invalid owner email test');
   return {to:message.recipient,subject:'[Test] '+test.subject,text:'This example contains fictional order details.\n\n'+test.body};
  }
- if(message.message_type==='personal_order_email'){
+ if(['personal_order_email','personal_customer_email'].includes(message.message_type)){
   const authored=context?.owner_message;
-  if(!context?.production||!context?.reference||!authored?.subject||!authored?.body||/[\r\n]/.test(authored.subject))throw Error('Missing composed email context');
+  if(!context?.production||!authored?.subject||!authored?.body||/[\r\n]/.test(authored.subject))throw Error('Missing composed email context');
+  if(message.message_type==='personal_customer_email')return {to:message.recipient,subject:authored.subject,text:authored.body};
+  if(!context.reference)throw Error('Missing composed order reference');
   const ref=/^[0-9]{9}$/.test(context.reference)?'#'+context.reference:context.reference;
   return {to:message.recipient,subject:authored.subject,text:authored.body+'\n\nNetBud Order '+ref};
  }

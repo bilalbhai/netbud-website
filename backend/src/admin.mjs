@@ -279,8 +279,9 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
     return reply(202,await repo.rpc('netbud_owner_mail',{p_actor:identity.id,p_action:'retry',p_data:value.data}));
    }
    if(value.action!=='send')fail(400,'invalid_input');
-   keys(value.data,['order_id','subject','body','expected_recipient']);
-   uuid(value.data.order_id);text(value.data.subject,1,140);text(value.data.expected_recipient,3,254);
+   keys(value.data,['order_id','customer_id','subject','body','expected_recipient']);
+   if((value.data.order_id!==undefined)===(value.data.customer_id!==undefined))fail(400,'invalid_input');
+   uuid(value.data.order_id??value.data.customer_id);text(value.data.subject,1,140);text(value.data.expected_recipient,3,254);
    const message=value.data.body;
    if(typeof message!=='string'||!message.trim()||message.length>5000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(message))fail(400,'invalid_input');
    const key=uuid(request.headers.get('idempotency-key'));

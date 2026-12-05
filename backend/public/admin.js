@@ -223,7 +223,7 @@ async function emailHistory({status='',orderId='',customerId='',currentPage=1}={
  }
 }
 async function openCustomer(customer){
- const {rows}=await api('communications?'+new URLSearchParams({scope:'customer',customer_id:customer.id}));
+ const {rows,verified_recipient:recipient}=await api('communications?'+new URLSearchParams({scope:'customer',customer_id:customer.id}));
  const section=$('customer-detail');section.replaceChildren();section.hidden=false;
  const heading=el('h2',customer.name,section);
  const details=el('p',[customer.email,customer.phone].filter(Boolean).join(' · '),section);
@@ -237,9 +237,8 @@ async function openCustomer(customer){
  if(rows.length){
   const email=el('button','Email this customer about the latest order',section);email.type='button';
   email.onclick=()=>openOrderComposer(rows[0].id);
- }else if(customer.email){
-  const email=el('a','Open an email draft',section);
-  email.href='mailto:'+encodeURIComponent(customer.email).replaceAll('%40','@')+'?subject='+encodeURIComponent('NetBud · Your account');
+ }else if(recipient){
+  mountEmailComposer(section,{target:{customer_id:customer.id},recipient,defaultSubject:'NetBud · Your account'});
  }
  el('h3','Recent orders',section);
  if(!rows.length)el('p','No orders are linked to this account.',section);
@@ -308,18 +307,22 @@ function revealOrderEmail(prefill){
 }
 function composeOrderEmail(order,reference,container){
  const recipient=order.customer?.email;if(!recipient)return;
+ mountEmailComposer(container,{target:{order_id:order.id},recipient,defaultSubject:'NetBud · Order '+reference}).id='order-email-composer';
+ const historyButton=el('button','View email history for this order',container);historyButton.type='button';
+ historyButton.onclick=()=>act(()=>go('notifications',{orderId:order.id}));
+}
+function mountEmailComposer(container,{target,recipient,defaultSubject}){
  const panel=el('details',undefined,container);el('summary','Send an email to this customer',panel);
- panel.id='order-email-composer';
  const form=el('form',undefined,panel);el('p','To '+recipient,form);
  const subjectLabel=el('label','Subject',form);const subject=el('input',undefined,subjectLabel);
- subject.required=true;subject.maxLength=140;subject.value='NetBud · Order '+reference;
+ subject.required=true;subject.maxLength=140;subject.value=defaultSubject;
  const bodyLabel=el('label','Message',form);const message=el('textarea',undefined,bodyLabel);message.required=true;message.maxLength=5000;message.rows=7;
  const send=el('button','Send email',form);send.type='submit';
  const result=el('p',undefined,form);result.setAttribute('role','status');
  let attempt;
  form.onsubmit=event=>{
   event.preventDefault();
-  const data={order_id:order.id,expected_recipient:recipient,subject:subject.value.trim(),body:message.value.trim()};
+  const data={...target,expected_recipient:recipient,subject:subject.value.trim(),body:message.value.trim()};
   if(!data.subject||!data.body){result.textContent='Enter a subject and message.';return;}
   const serialized=JSON.stringify(data);
   if(attempt?.serialized!==serialized)attempt={serialized,key:crypto.randomUUID()};
@@ -329,8 +332,7 @@ function composeOrderEmail(order,reference,container){
    result.textContent='Email queued. Check Email delivery history for its status.';message.value='';attempt=null;
   }).catch(error=>{result.textContent=error.message;}).finally(()=>{send.disabled=false;});
  };
- const historyButton=el('button','View email history for this order',container);historyButton.type='button';
- historyButton.onclick=()=>act(()=>go('notifications',{orderId:order.id}));
+ return panel;
 }
 const mobileNav=matchMedia('(max-width: 820px)');
 function closeMenu(){if(mobileNav.matches)$('workspace').classList.remove('menu-open');$('owner-menu').setAttribute('aria-expanded',String($('workspace').classList.contains('menu-open')));}

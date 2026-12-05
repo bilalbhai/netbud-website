@@ -48,6 +48,49 @@ test('owner mail mutations pass the existing origin and recent MFA gates',async(
   await assert.rejects(admin({request:new Request(origin+'/api/admin/communications',{method:'POST',headers:{Origin:requestOrigin}}),body:async()=>data,reply:Response.json}),{code:expected});
  }
 });
+test('verified customers without an order have isolated email history and a stable delivery envelope',async t=>{
+ const {db,repo}=await database();
+ t.after(()=>db.close());
+ await db.exec(`alter table auth.users add column email text,add column email_confirmed_at timestamptz,
+  add column deleted_at timestamptz,add column banned_until timestamptz;
+  create function netbud.order_reference(uuid) returns text language sql as 'select ''620221401''::text';`);
+ await db.exec(await readFile(new URL('../review/022_customer_passwordless.sql',import.meta.url),'utf8'));
+ for(const migration of ['20261203202043_owner_communications','20261203222639_owner_mail_templates',
+  '20261203223024_customer_fulfilment_notifications','20261203224123_recorded_mail_subjects','20261205025200_owner_contact_mail']){
+  await db.exec(await readFile(new URL('../../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
+ }
+ const first=actors.stranger,second=crypto.randomUUID(),email='verified@example.test';
+ await db.query("update auth.users set email=$2,email_confirmed_at=now() where id=$1",[first,email]);
+ await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'other@example.test',now())",[second]);
+ await db.query("insert into netbud.customer_accounts(user_id,verified_email) values($1,$3),($2,'other@example.test')",[first,second,email]);
+ const mail=(p_action,p_data,p_key=null,p_actor=actors.owner)=>repo.rpc('netbud_owner_mail',{
+  p_actor,p_action,p_data,p_key,p_hash:'c'.repeat(64)
+ });
+ const data={customer_id:first,subject:'Welcome to NetBud',body:'Synthetic account correspondence.',expected_recipient:email};
+ assert.deepEqual(await mail('customer',{customer_id:first}),{rows:[],verified_recipient:email});
+ await assert.rejects(mail('send',data,crypto.randomUUID(),actors.support),{status:403});
+ await assert.rejects(mail('send',{...data,expected_recipient:'other@example.test'},crypto.randomUUID()),{status:409});
+ const key=crypto.randomUUID();
+ const sent=await mail('send',data,key);
+ assert.deepEqual(await mail('send',data,key),{id:sent.id,replayed:true});
+ assert.equal((await mail('list',{customer_id:first})).rows[0].order_number,null);
+ assert.deepEqual((await mail('list',{customer_id:second})).rows,[]);
+ const sender=new MockLaunchSender();
+ const dispatch=()=>dispatchLaunchMail({repo,sender,enabled:true,recordDelivery:true});
+ await dispatch();
+ assert.deepEqual(sender.messages.get('netbud-'+sent.id),{to:email,subject:data.subject,text:data.body});
+ assert.equal((await mail('list',{customer_id:first})).rows[0].status,'accepted');
+ await assert.rejects(mail('retry',{id:sent.id}),{status:409});
+ const stale=await mail('send',data,crypto.randomUUID());
+ await db.query("update auth.users set email='changed@example.test' where id=$1",[first]);
+ await dispatch();
+ assert.equal(sender.messages.has('netbud-'+stale.id),false);
+ assert.equal((await mail('list',{customer_id:first,status:'failed'})).rows[0].retry_eligible,false);
+ await assert.rejects(mail('retry',{id:stale.id}),{status:409});
+ await assert.rejects(mail('send',data,crypto.randomUUID()),{status:404});
+ assert.equal((await db.query("select count(*)::int as n from netbud.orders")).rows[0].n,0);
+ assert.equal((await db.query("select has_function_privilege('authenticated','public.netbud_owner_mail(uuid,text,jsonb,uuid,text)','execute') as allowed")).rows[0].allowed,false);
+});
 test('communications uses the authenticated actor and validates HTTP payloads',async()=>{
  const origin='https://www.netbud.com.au';const key=crypto.randomUUID(),orderId=crypto.randomUUID();const calls=[];
  const admin=createAdmin({origin,authenticate:async()=>({id:actors.owner,aal:'aal2',mfaAt:Date.now()/1000}),
@@ -60,4 +103,7 @@ test('communications uses the authenticated actor and validates HTTP payloads',a
  assert.equal(calls[1].name,'netbud_owner_mail');assert.equal(calls[1].data.p_actor,actors.owner);
  assert.equal(calls[1].data.p_key,key);assert.match(calls[1].data.p_hash,/^[0-9a-f]{64}$/);
  await assert.rejects(run(path,{action:'send',data:{...data,recipient:'override@example.test'}}),{code:'invalid_input'});
+ await assert.rejects(run(path,{action:'send',data:{...data,customer_id:crypto.randomUUID()}}),{code:'invalid_input'});
+ const {order_id,...message}=data;
+ assert.equal((await run(path,{action:'send',data:{...message,customer_id:order_id}})).status,202);
 });
