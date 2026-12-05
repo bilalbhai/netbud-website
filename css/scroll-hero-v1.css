@@ -31,7 +31,6 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
 .cinematic-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 18px; }
 .cinematic-actions .button { min-height: 44px; padding: 10px 17px; }
 .cinematic-actions .text-link { padding-block: 10px; text-underline-offset: 5px; }
-.cinematic-skip { display: none; }
 .cinematic-art {
   position: relative;
   width: min(100% - 24px, 560px);
@@ -99,16 +98,4 @@ body[data-page=home] main > section.cinematic-hero { padding-block: 0; }
   top: var(--hero-header);
   min-height: min(480px, 68svh);
   height: calc(100svh - var(--hero-header));
-}
-.is-scrubbing .cinematic-skip {
-  position: absolute;
-  z-index: 2;
-  inset-inline-start: 0;
-  top: calc(100% - 20px);
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink, #24242b);
-  font-size: .875rem;
-  text-underline-offset: .25em;
 }

@@ -20,8 +20,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const animationViewport = matchMedia('(min-width: 1024px) and (min-height: 581px)');
   const connection = navigator.connection;
   const header = document.querySelector('#site-header');
-  const skip = hero.querySelector('.cinematic-skip');
-  const services = document.getElementById('services');
   const count = 300, openingHold = 22;
   const splitFrame = 125, openingDistance = 240;
   const openingAnchors = [splitFrame, 28, 48, 68, 88, 108];
@@ -227,13 +225,6 @@ document.addEventListener('DOMContentLoaded', () => {
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', reset, { passive: true });
   addEventListener('load', measure, { once: true });
-  skip?.addEventListener('click', event => {
-    if (!services || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    if (location.hash !== '#services') history.pushState(null, '', '#services');
-    services.focus({ preventScroll: true });
-    services.scrollIntoView({ behavior: 'instant', block: 'start' });
-  });
   motion.addEventListener('change', reset);
   animationViewport.addEventListener('change', reset);
   connection?.addEventListener('change', reset);
