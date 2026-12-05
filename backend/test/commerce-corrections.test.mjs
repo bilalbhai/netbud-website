@@ -15,6 +15,6 @@ test('production contact and all Australian states validate server-side without 
 });
 test('recorded payment status and order number drive confirmation email without inventing a receipt',()=>{
  const message={message_type:'order_received',recipient:'synthetic@example.invalid'},base={reference:'620221401',production:true,order:{delivery:'pickup',total_cents:5599,items:[],payment_summary:{state:'awaiting_payment',outstanding_cents:5599}}};
- const pending=renderMail(message,base);assert.equal(pending.subject,'Order Received! Your NetBud Order #620221401');assert.match(pending.text,/awaiting verification/);assert.ok(!pending.text.includes('Payment received — independently verified.'));
+ const pending=renderMail(message,base);assert.equal(pending.subject,'NetBud | Order saved · awaiting payment | #620221401');assert.match(pending.text,/Complete payment to confirm it/);assert.ok(!pending.text.includes('Payment received — independently verified.'));
  const paid=renderMail(message,{...base,order:{...base.order,payment_summary:{state:'paid_and_verified',outstanding_cents:0}}});assert.match(paid.text,/Payment received — independently verified/);assert.match(paid.text,/orders@netbud.com.au/);assert.match(paid.text,/wa.me\/61425714451/);
 });

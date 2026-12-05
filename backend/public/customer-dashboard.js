@@ -53,7 +53,11 @@ export function nextStep(orders,now=Date.now()){
 }
 function stageStrip(parent,o){const state=progress(o);const wrap=el('div',undefined,parent,'stage-strip'+(state.stopped?' stopped':''));const text=el('div',undefined,wrap);el('span','Current stage',text);el('strong',state.steps[state.index]||state.current||label(o.status),text);if(state.index>=0&&!state.stopped){const bar=el('progress',undefined,wrap);bar.max=state.steps.length;bar.value=state.index+1;bar.setAttribute('aria-label','Recorded stage '+(state.index+1)+' of '+state.steps.length);}}
 function orderCard(parent,o,{config,work},compact=false){
- const card=el('article',undefined,parent,'order-card');const head=el('div',undefined,card,'order-card-header');const info=el('div',undefined,head);el('span',date(o.created_at),info,'order-date');el('h2',orderTitle(o.reference),info,'order-reference');badge(head,o.homepage_preview?.stage||o.status);
+ const card=el('article',undefined,parent,'order-card');const head=el('div',undefined,card,'order-card-header');const info=el('div',undefined,head);el('span',date(o.created_at),info,'order-date');el('h2',orderTitle(o.reference),info,'order-reference');
+ const payment=o.payment_summary;
+ const paidInFull=payment?.state==='paid_and_verified'&&payment.outstanding_cents===0;
+ const active=['received','accepted'].includes(o.status);
+ badge(head,active&&!paidInFull?(payment?.state||'order_saved'):o.homepage_preview?.stage||(active?'order_confirmed':o.status));
  const body=el('div',undefined,card,'order-card-body');for(const item of o.items||[]){const row=el('div',undefined,body,'order-item');image(row,item);const info=el('div',undefined,row,'item-info');el('h3',item.name,info);el('p','Quantity '+item.quantity+(item.quote_status==='awaiting_quote'?' · Quote pending':''),info);el('strong',item.quote_status==='awaiting_quote'?'Quote pending':money(item.amount_cents),row);}
  stageStrip(body,o);const facts=el('div',undefined,body,'order-facts');el('span','Order total',facts);el('strong',money(o.total_cents),facts);if(o.payment_summary){el('span','Payment',facts);badge(facts,o.payment_summary.state);}
  if(compact){action(body,'View order details →',()=>{openSection('orders');const target=$('orders').querySelector(`[data-order="${CSS.escape(o.id||o.reference)}"]`);if(target){target.open=true;target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}});return card;}

@@ -15,8 +15,27 @@ test('production order and completion notices remain truthful and cannot emit an
  const order=renderMail({message_type:'order_received',recipient:'synthetic@example.invalid'},{
   ...context,order:{items:[],total_cents:3900,delivery:'pickup',payment_summary:{state:'pending',outstanding_cents:3900}}
  });
- assert.match(order.text,/Payment is awaiting verification or completion/);
+ assert.match(order.text,/Complete payment to confirm it/);
  assert.doesNotMatch(order.text,/Payment received — independently verified/);
  const complete=renderMail({message_type:'order_completed',recipient:'synthetic@example.invalid'},{...context,account_url:'https://unapproved.example/?token=private'});assert.ok(!complete.text.includes('unapproved.example'));assert.ok(!complete.text.includes('delivered'));
  const owner=renderMail({message_type:'owner_order_received',recipient:'synthetic@example.invalid'},context);assert.match(owner.text,/needs review/);
+});
+test('only a verified paid-in-full order gets confirmation; saved orders, quotes and deposits stay separate',()=>{
+ const buyer={recipient:'synthetic@example.invalid'};
+ const contextFor=(state,outstanding_cents)=>({...context,order:{payment_summary:{state,outstanding_cents}},
+  payment:{verified:true,amount_cents:1000}});
+ const template={subject:'Order confirmed {{order_number}}',body:'Your order is confirmed. {{message}}'};
+ for(const message_type of ['order_received','order_accepted']){
+  const pending=renderMail({...buyer,message_type},{...contextFor('awaiting_payment',5000),mail_template:template});
+  assert.match(pending.subject,/awaiting payment/);
+  assert.doesNotMatch(pending.text,/order is confirmed/i);
+  const quote=renderMail({...buyer,message_type},contextFor('quote_pending',0));
+  assert.match(quote.subject,/Quote request saved/);
+ }
+ const deposit=renderMail({...buyer,message_type:'payment_received'},contextFor('partially_paid',4000));
+ assert.match(deposit.subject,/Payment received/);
+ assert.doesNotMatch(deposit.text,/paid in full/i);
+ const paid=renderMail({...buyer,message_type:'payment_received'},contextFor('paid_and_verified',0));
+ assert.match(paid.subject,/Order confirmed/);
+ assert.match(paid.text,/paid in full/);
 });

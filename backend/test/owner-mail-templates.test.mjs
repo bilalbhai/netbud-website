@@ -77,7 +77,7 @@ test('editable copy preserves the mandatory order review and factual payment con
  const rendered=previewCustomerMail('order_received',draft);
  assert.equal(rendered.subject,'Thanks for your order #620221401');
  assert.match(rendered.text,/next 24 hours/);
- assert.match(rendered.text,/Payment is awaiting verification or completion/);
+ assert.match(rendered.text,/Payment received — independently verified/);
  assert.throws(()=>previewCustomerMail('order_received',{...draft,body:'No canonical content'}));
  assert.throws(()=>previewCustomerMail('email_otp',draft),{code:'invalid_input'});
 });

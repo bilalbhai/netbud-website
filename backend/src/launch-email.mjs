@@ -47,6 +47,10 @@ export function renderMail(message,context,code){
  }
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';const shownRef=/^\d{9}$/.test(String(ref))?'#'+ref:ref;
+ const summary=context?.order;
+ const paymentSummary=summary?.payment_summary;
+ const fullyPaid=paymentSummary?.state==='paid_and_verified'&&paymentSummary.outstanding_cents===0;
+ const awaitingQuote=paymentSummary?.state==='quote_pending';
  let text;
  if(message.message_type==='delivery_check'){
   // Operator-queued delivery checks contain no customer data or access links.
@@ -58,7 +62,9 @@ export function renderMail(message,context,code){
  }else{
   if(!ref)throw Error('Missing order context');
   if(message.message_type==='order_received')text=context.production?'Your order has been recorded. Custom quotes, artwork and production remain subject to review. Payment status is recorded separately.':'Order received — payment instructions will be provided after review.';
-  else if(message.message_type==='order_accepted')text='NetBud has accepted your order. We’ll keep you informed as it progresses and contact you if we need information or artwork.';
+  else if(message.message_type==='order_accepted')text=context.production&&!fullyPaid
+   ?awaitingQuote?'Your quote request is saved. Review your quote in My Account when it is ready.':'Your order is saved. Complete the outstanding payment to confirm it.'
+   :'NetBud has accepted your order. We’ll keep you informed as it progresses and contact you if we need information or artwork.';
   else if(message.message_type==='order_cancelled')text='This order has been cancelled. Please contact NetBud if you have questions. This notification does not confirm a refund or movement of funds.';
   else if(message.message_type==='quote_prepared'){
    if(!context.quote)throw Error('Missing prepared quote');
@@ -75,11 +81,28 @@ export function renderMail(message,context,code){
   else {if(!context.draft?.body)throw Error('Owner-prepared message required');text=context.draft.body;}
   const account=context.production&&['https://netbud.com.au/account/','https://www.netbud.com.au/account/','https://netbud-production.pages.dev/account/'].includes(context.account_url)?context.account_url:null;
   const owner=message.message_type.startsWith('owner_');
-  if(message.message_type==='order_received'&&context.production){const summary=context.order;const lines=['Order Received!','Thank you for choosing NetBud! We’ve received your order and will review it within the next 24 hours.'];if(summary){for(const item of summary.items||[])lines.push(item.quantity+' × '+item.name);if(Number.isSafeInteger(summary.total_cents))lines.push('Total: '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(summary.total_cents/100));lines.push(summary.payment_summary?.outstanding_cents===0&&summary.payment_summary?.state==='paid_and_verified'?'Payment received — independently verified.':'Payment is awaiting verification or completion.');lines.push(summary.delivery==='pickup'?'Local Pickup — Westfield Parramatta Area, NSW 2150. We’ll email private collection details after your order is ready.':summary.delivery==='shipping'?'We’ll email dispatch details when your order ships.':'We’ll contact you with the next steps for your service.');}lines.push('Send Us Your Artwork: email orders@netbud.com.au with Order '+shownRef+', or send it via WhatsApp: https://wa.me/61425714451?text='+encodeURIComponent('Artwork for Order '+shownRef));text=lines.join('\n\n');}
+  if(message.message_type==='order_received'&&context.production){
+   const lines=[awaitingQuote?'Your quote request is saved. Review your quote in My Account when it is ready.'
+    :'Your order is saved. Complete payment to confirm it.'];
+   if(fullyPaid)lines[0]='Payment received — independently verified. We’ll review your order within the next 24 hours.';
+   for(const item of summary?.items||[])lines.push(item.quantity+' × '+item.name);
+   if(Number.isSafeInteger(summary?.total_cents)&&!awaitingQuote)lines.push('Total: '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(summary.total_cents/100));
+   if(fullyPaid){
+    if(summary.delivery==='pickup')lines.push('Local Pickup — Westfield Parramatta Area, NSW 2150. We’ll email private collection details after your order is ready.');
+    if(summary.delivery==='shipping')lines.push('We’ll email dispatch details when your order ships.');
+    lines.push('Send Us Your Artwork: email orders@netbud.com.au with Order '+shownRef+', or send it via WhatsApp: https://wa.me/61425714451?text='+encodeURIComponent('Artwork for Order '+shownRef));
+   }
+   text=lines.join('\n\n');
+  }
+  if(context.production&&message.message_type==='payment_received'&&fullyPaid)text='Your order is confirmed and paid in full. '+text;
   text=`Order ${shownRef}\n\n${text}\n\n`+(account?owner?`Review in your NetBud owner dashboard: ${account.replace('/account/','/admin/')}`:`View the recorded order in your NetBud account: ${account}`:context.production?'View your recorded order through your NetBud account when available.':'View recorded progress through NetBud order tracking once it is activated. No online payment link is issued by this system.');
  }
- const email={to:message.recipient,subject:message.message_type==='order_received'?`Order Received! Your NetBud Order ${shownRef}`:`NetBud | ${title}${ref?' | '+shownRef:''}`,text};
- return context?.mail_template&&Object.hasOwn(editableMailTypes,message.message_type)
+ const isOrderNotice=message.message_type==='order_received'||message.message_type==='order_accepted';
+ const pendingNotice=context?.production&&isOrderNotice&&!fullyPaid;
+ const subjectTitle=pendingNotice?(awaitingQuote?'Quote request saved':'Order saved · awaiting payment')
+  :context?.production&&message.message_type==='payment_received'&&fullyPaid?'Order confirmed · paid in full':title;
+ const email={to:message.recipient,subject:`NetBud | ${subjectTitle}${ref?' | '+shownRef:''}`,text};
+ return !pendingNotice&&context?.mail_template&&Object.hasOwn(editableMailTypes,message.message_type)
   ?applyMailTemplate(context.mail_template,shownRef,email):email;
 }
 export function previewCustomerMail(kind,template){
@@ -95,7 +118,7 @@ export function previewCustomerMail(kind,template){
  }
  return renderMail({message_type:kind,recipient:'example@example.test'},{
   reference:'620221401',production:true,account_url:'https://www.netbud.com.au/account/',
-  order:{delivery:'shipping',items:[{quantity:1,name:'Example business card'}],total_cents:5599,payment_summary:{state:'pending'}},
+  order:{delivery:'shipping',items:[{quantity:1,name:'Example business card'}],total_cents:5599,payment_summary:{state:'paid_and_verified',outstanding_cents:0}},
   quote:{version:1,amount_cents:25000,scope:'Example website design and development',valid_until:'20 December 2026'},
   draft:{body:kind==='tracking_details'?'Your example order has been dispatched. Sign in to view tracking.':'Please reply with your artwork when ready.'},
   ...(template?{mail_template:template}:{})
