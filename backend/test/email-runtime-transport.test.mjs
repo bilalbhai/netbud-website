@@ -29,6 +29,7 @@ test('quotation email has a NetBud HTML signature, the original account link and
  const outgoing=renderMail(message,context);
  assert.ok(outgoing.html.includes(`href="${accountUrl}"`));
  assert.ok(outgoing.html.includes('Bilal Zafar'));
+ assert.match(outgoing.html, /<td align="center"[^>]*>\s*<table[^>]*width="430" align="center"[^>]*margin:0 auto/);
  assert.ok(outgoing.html.includes('mailto:sales@netbud.com.au'));
  assert.ok(outgoing.html.includes('tel:+61425714451'));
  assert.ok(outgoing.html.includes('netbud-email-logo.png'));

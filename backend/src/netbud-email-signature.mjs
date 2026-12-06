@@ -12,7 +12,9 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, character => entit
 export function netbudEmailSignature({ mailbox = 'sales', logoSource = logo } = {}) {
   if (!['sales','orders'].includes(mailbox)) throw new Error('Unsupported NetBud signature address');
   const address = `${mailbox}@netbud.com.au`;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="430" style="width:100%;max-width:430px;border-collapse:separate;border-spacing:0;color:${ink};font-family:${font};line-height:1.35;border:1px solid ${colours.line};border-top:4px solid ${coral};border-radius:12px;background:${colours.ivory};">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">
+  <tr><td align="center" style="text-align:center;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="430" align="center" style="width:100%;max-width:430px;margin:0 auto;text-align:left;border-collapse:separate;border-spacing:0;color:${ink};font-family:${font};line-height:1.35;border:1px solid ${colours.line};border-top:4px solid ${coral};border-radius:12px;background:${colours.ivory};">
   <tr>
     <td bgcolor="${colours.peach}" width="29%" align="center" valign="middle" style="width:29%;padding:14px 9px;border-right:1px solid ${colours.line};border-radius:7px 0 0 0;">
       <a href="${site}/" style="color:${red};font-weight:bold;font-size:16px;text-decoration:none;">
@@ -34,6 +36,8 @@ export function netbudEmailSignature({ mailbox = 'sales', logoSource = logo } = 
       <tr><td style="font-size:12px;line-height:1.4;padding-right:7px;">Websites &amp; NFC cards</td>
         <td align="right" style="white-space:nowrap;"><a href="${site}/shop/" style="color:#ffb5a7;font-size:12px;font-weight:bold;text-decoration:none;">Explore NetBud&nbsp; &#8599;</a></td></tr>
     </table>
+  </td></tr>
+  </table>
   </td></tr>
 </table>`;
 }
