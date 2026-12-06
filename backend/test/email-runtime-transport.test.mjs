@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dispatchLaunchMail,renderMail,ResendSender} from '../src/launch-email.mjs';
-import {netbudEmailSignature} from '../src/netbud-email-signature.mjs';
 import {createTurnstile} from '../src/bot-protection.mjs';
 const mail={to:'transport@example.test',subject:'NetBud | Synthetic transport test',text:'Synthetic only'};
 const sender=fetcher=>new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:'synthetic-only',allowedRecipients:[mail.to],fetcher});
@@ -29,15 +28,19 @@ test('quotation email has a NetBud HTML signature, the original account link and
  const outgoing=renderMail(message,context);
  assert.ok(outgoing.html.includes(`href="${accountUrl}"`));
  assert.ok(outgoing.html.includes('Bilal Zafar'));
- assert.match(outgoing.html, /<td align="center"[^>]*>\s*<table[^>]*width="430" align="center"[^>]*margin:0 auto/);
+ assert.match(outgoing.html, /<table class="netbud-signature-card"[^>]*width="100%" align="center"[^>]*max-width:560px;margin:0 auto/);
+ assert.match(outgoing.html, /@media only screen and \(max-width:510px\)/);
+ assert.match(outgoing.html, /@media \(prefers-color-scheme:dark\)/);
+ assert.match(outgoing.html, /Founder &amp; Developer/);
  assert.ok(outgoing.html.includes('mailto:sales@netbud.com.au'));
  assert.ok(outgoing.html.includes('tel:+61425714451'));
- assert.ok(outgoing.html.includes('netbud-email-logo.png'));
+ assert.match(outgoing.html, /<img[^>]*netbud-email-logo\.png" width="126" alt="NetBud"[^>]*height:auto/);
  assert.ok(outgoing.html.includes('&lt;script&gt;untrusted&lt;/script&gt;'));
  assert.ok(!outgoing.html.includes('<script>'));
  assert.ok(outgoing.text.includes(accountUrl));
- assert.ok(netbudEmailSignature({mailbox:'orders'}).includes('mailto:orders@netbud.com.au'));
- assert.ok(!renderMail(message,{...context,owner_message:{...context.owner_message,subject:'Your NetBud document NB-I-123'}}).html);
+ assert.match(outgoing.text, /Founder & Developer/);
+ assert.equal(outgoing.text.split('sales@netbud.com.au').length,2);
+ assert.match(renderMail(message,{...context,owner_message:{...context.owner_message,subject:'Your NetBud document NB-I-123'}}).html,/Founder &amp; Developer/);
  const id=crypto.randomUUID();
  const provider=sender(async(_url,init)=>{
   const body=JSON.parse(init.body);
@@ -46,6 +49,25 @@ test('quotation email has a NetBud HTML signature, the original account link and
   return Response.json({id});
  });
  assert.deepEqual(await provider.send(outgoing,'synthetic-html-quote'),{outcome:'accepted',id});
+});
+test('customer notices use the same sales signature and legacy title is removed from authored mail',()=>{
+ const context={production:true,reference:'620000123',account_url:'https://www.netbud.com.au/account/',
+  payment:{verified:true,amount_cents:3900},quote:{version:1,amount_cents:3900,scope:'Synthetic',valid_until:'20 December 2026'},
+  draft:{body:'See https://www.netbud.com.au/account/.'},
+  owner_message:{subject:'Your project update',body:'Your preview is ready.\r\nOWNER, NETBUD\r\n'}};
+ for(const type of ['personal_customer_email','order_received','order_accepted','order_cancelled','order_completed','quote_prepared',
+  'request_payment','request_artwork','order_update','tracking_details','artwork_retention','payment_received','payment_refunded','payment_dispute']){
+  const output=renderMail({message_type:type,recipient:mail.to},context);
+  assert.match(output.html,/mailto:sales@netbud\.com\.au/);
+  assert.match(output.html,/Web Development · NFC Solutions · Digital Services/);
+  assert.match(output.text,/Your mate for everything digital\.$/);
+  assert.doesNotMatch(output.text+output.html,/owner, netbud/i);
+ }
+ for(const type of ['email_otp','owner_order_received','delivery_check']){
+  const internal=renderMail({message_type:type,recipient:'sales@netbud.com.au'},context,'12345678');
+  assert.equal(internal.html,undefined);
+  assert.doesNotMatch(internal.text,/Founder & Developer/);
+ }
 });
 test('verified document mail renders one temporary PDF and refuses a different recipient',async()=>{
  let calls=0,finishes=[];const id=crypto.randomUUID(),origin='https://www.netbud.com.au';

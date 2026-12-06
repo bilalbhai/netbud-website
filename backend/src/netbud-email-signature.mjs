@@ -1,6 +1,13 @@
 const site = 'https://www.netbud.com.au';
 const logo = `${site}/images/netbud-email-logo.png`;
 const phone = '+61425714451';
+const name = 'Bilal Zafar';
+const designation = 'Founder & Developer';
+const displayPhone = '0425 714 451';
+const address = 'sales@netbud.com.au';
+const website = 'www.netbud.com.au';
+const services = 'Web Development · NFC Solutions · Digital Services';
+const tagline = 'Your mate for everything digital.';
 const ink = '#231f21';
 const coral = '#ff765f';
 const red = '#9d382b';
@@ -9,57 +16,78 @@ const font = 'Arial, Helvetica, sans-serif';
 const entities = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => entities[character]);
 
-export function netbudEmailSignature({ mailbox = 'sales', logoSource = logo } = {}) {
-  if (!['sales','orders'].includes(mailbox)) throw new Error('Unsupported NetBud signature address');
-  const address = `${mailbox}@netbud.com.au`;
+export const netbudEmailSignatureStyles = `<style>
+@media only screen and (max-width:510px) {
+  .netbud-signature-logo, .netbud-signature-details {display:table !important; margin:0 auto !important;}
+  .netbud-signature-details td {text-align:center !important;}
+}
+@media (prefers-color-scheme:dark) {
+  .netbud-message {background-color:#211b1d !important;}
+  .netbud-message, .netbud-signature-name, .netbud-signature-link {color:#f6eeeb !important;}
+  .netbud-message-copy a, .netbud-signature-role {color:#ffb5a7 !important;}
+  .netbud-signature-card {background-color:#2c2427 !important; border-color:#69514b !important; border-top-color:${coral} !important;}
+  .netbud-signature-logo-cell {background-color:#fbf7f3 !important;}
+}
+</style>`;
+
+export function netbudEmailSignature({ logoSource = logo } = {}) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">
   <tr><td align="center" style="text-align:center;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="430" align="center" style="width:100%;max-width:430px;margin:0 auto;text-align:left;border-collapse:separate;border-spacing:0;color:${ink};font-family:${font};line-height:1.35;border:1px solid ${colours.line};border-top:4px solid ${coral};border-radius:12px;background:${colours.ivory};">
-  <tr>
-    <td bgcolor="${colours.peach}" width="29%" align="center" valign="middle" style="width:29%;padding:14px 9px;border-right:1px solid ${colours.line};border-radius:7px 0 0 0;">
-      <a href="${site}/" style="color:${red};font-weight:bold;font-size:16px;text-decoration:none;">
-        <img src="${escapeHtml(logoSource)}" width="100" height="24" alt="NetBud" style="display:block;width:100px;max-width:100%;height:auto;margin:0 auto;border:0;" />
-      </a>
-    </td>
-    <td valign="middle" bgcolor="${colours.ivory}" style="padding:15px 16px 16px;border-radius:0 7px 0 0;">
-      <div style="font-size:25px;line-height:1.14;font-weight:bold;letter-spacing:-0.8px;color:${ink};">Bilal Zafar</div>
-      <div style="margin:4px 0 10px;font-size:11px;line-height:1.4;letter-spacing:1.45px;font-weight:bold;color:${red};">OWNER, NETBUD</div>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;color:${ink};font-family:${font};font-size:13px;line-height:1.45;">
-        <tr><td style="padding:0 8px 3px 0;font-size:10px;color:${red};font-weight:bold;">P</td><td style="padding:0 0 3px;"><a href="tel:${phone}" style="color:${ink};text-decoration:none;">0425 714 451</a></td></tr>
-        <tr><td style="padding:0 8px 3px 0;font-size:10px;color:${red};font-weight:bold;">E</td><td style="padding:0 0 3px;"><a href="mailto:${address}" style="color:${ink};text-decoration:none;">${address}</a></td></tr>
-        <tr><td style="padding:0 8px 0 0;font-size:10px;color:${red};font-weight:bold;">W</td><td><a href="${site}/" style="color:${ink};text-decoration:none;">netbud.com.au</a></td></tr>
-      </table>
-    </td>
-  </tr>
-  <tr><td colspan="2" bgcolor="${colours.dark}" style="padding:12px 14px;color:white;border-radius:0 0 10px 10px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;color:white;font-family:${font};">
-      <tr><td style="font-size:12px;line-height:1.4;padding-right:7px;">Websites &amp; NFC cards</td>
-        <td align="right" style="white-space:nowrap;"><a href="${site}/shop/" style="color:#ffb5a7;font-size:12px;font-weight:bold;text-decoration:none;">Explore NetBud&nbsp; &#8599;</a></td></tr>
+  <table class="netbud-signature-card" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" align="center" bgcolor="${colours.ivory}" style="width:100%;max-width:560px;margin:0 auto;text-align:left;border-collapse:separate;border-spacing:0;color:${ink};font-family:${font};line-height:1.45;border:1px solid ${colours.line};border-top:4px solid ${coral};border-radius:12px;background-color:${colours.ivory};">
+  <tr><td align="center" style="padding:10px 14px 14px;text-align:center;font-size:0;">
+    <table class="netbud-signature-logo" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="display:inline-table;vertical-align:middle;width:100%;max-width:170px;border-collapse:separate;border-spacing:0;">
+      <tr><td align="center" style="padding:10px 8px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="border-collapse:separate;border-spacing:0;">
+          <tr><td class="netbud-signature-logo-cell" align="center" bgcolor="${colours.peach}" style="padding:12px;border-radius:8px;background-color:${colours.peach};background-image:linear-gradient(${colours.peach},${colours.peach});">
+            <a href="${site}/" style="color:${red};font-family:${font};font-weight:bold;font-size:16px;text-decoration:none;">
+              <img src="${escapeHtml(logoSource)}" width="126" alt="NetBud" style="display:block;width:126px;max-width:100%;height:auto;margin:0 auto;border:0;" />
+            </a>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table><table class="netbud-signature-details" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="display:inline-table;vertical-align:middle;width:100%;max-width:300px;border-collapse:collapse;">
+      <tr><td align="left" style="padding:9px 10px;text-align:left;font-family:${font};font-size:15px;line-height:1.5;overflow-wrap:anywhere;">
+        <div class="netbud-signature-name" style="font-size:25px;line-height:1.2;font-weight:bold;letter-spacing:-0.6px;color:${ink};">${name}</div>
+        <div class="netbud-signature-role" style="margin:3px 0 8px;font-size:14px;font-weight:bold;color:${red};">${escapeHtml(designation)}</div>
+        <div><a class="netbud-signature-link" href="tel:${phone}" style="color:${ink};text-decoration:underline;">${displayPhone}</a></div>
+        <div><a class="netbud-signature-link" href="mailto:${address}" style="color:${ink};text-decoration:underline;">${address}</a></div>
+        <div><a class="netbud-signature-link" href="${site}/" style="color:${ink};text-decoration:underline;">${website}</a></div>
+      </td></tr>
     </table>
+  </td></tr>
+  <tr><td bgcolor="${colours.dark}" align="center" style="padding:12px 14px;text-align:center;color:#ffffff;border-radius:0 0 10px 10px;">
+    <div style="font-size:14px;line-height:1.45;color:#ffffff;">${services}</div>
+    <div style="margin-top:3px;font-size:14px;line-height:1.45;font-weight:bold;color:#ffb5a7;">${tagline}</div>
   </td></tr>
   </table>
   </td></tr>
 </table>`;
 }
 
-const defaultFooter = '\n\nKind regards,\nNetBud\n0425 714 451 | sales@netbud.com.au\nhttps://www.netbud.com.au';
-const quoteSubject = /^Your NetBud quotation · Order (?:[0-9]{9}|NB-[A-F0-9-]{36})$/i;
-const quoteDocumentSubject = /^Your NetBud document NB-Q-[0-9]+$/;
-const accountLink = /https:\/\/www\.netbud\.com\.au\/account\/(?:#document=[a-f0-9-]{36})?(?=\s|$)/gi;
+const legacyQuoteFooter = '\n\nKind regards,\nNetBud\n0425 714 451 | sales@netbud.com.au\nhttps://www.netbud.com.au';
+const plainSignature = [name, designation, displayPhone, address, site, services, tagline].join('\n');
+const httpsLink = /(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)}\]])/g;
+const documentLink = /^https:\/\/www\.netbud\.com\.au\/account\/#document=[a-f0-9-]{36}$/i;
 
-// The existing database footer identifies NetBud's generated quote messages.
-// Keep that plain-text part and produce the matching HTML without repeating it.
-export function quotationEmailHtml(authored, orderReference) {
-  if (!authored.body.endsWith(defaultFooter) ||
-      !(quoteSubject.test(authored.subject) || quoteDocumentSubject.test(authored.subject))) return undefined;
-
-  const body = escapeHtml(authored.body.slice(0,-defaultFooter.length)).replace(accountLink, href =>
-    `<a href="${href}" style="color:${red};font-weight:bold;text-decoration:underline;">Open your quotation in My Account</a>`);
-
-  return `<div style="font-family:${font};font-size:15px;line-height:1.55;color:${ink};">
-    <p style="margin:0 0 14px;">${body.replaceAll('\n','<br>')}</p>
-    <p style="margin:0 0 20px;color:#5c5357;font-size:13px;">NetBud Order ${escapeHtml(orderReference)}</p>
-    <p style="margin:0 0 8px;">Kind regards,</p>
-    ${netbudEmailSignature()}
-  </div>`;
+export function withNetbudEmailSignature(mail, orderReference) {
+  let body = mail.text.replace(/\r\n/g, '\n').replace(/^[ \t]*owner,[ \t]*netbud[ \t]*(?:\n|$)/gim, '').trimEnd();
+  if (body.endsWith(`\n\n${plainSignature}`)) body = body.slice(0, -plainSignature.length - 2);
+  const hadQuoteFooter = body.endsWith(legacyQuoteFooter);
+  if (hadQuoteFooter) body = body.slice(0, -legacyQuoteFooter.length);
+  if (orderReference) body += `\n\nNetBud Order ${orderReference}`;
+  if (hadQuoteFooter) body += '\n\nKind regards,';
+  const html = body.split(httpsLink).map((part, index) => {
+    const escaped = escapeHtml(part);
+    return index % 2 ? `<a href="${escaped}" style="color:${red};text-decoration:underline;">${documentLink.test(part) ? 'Open your document in My Account' : escaped}</a>`
+      : escaped.replaceAll('\n','<br>');
+  }).join('');
+  return {
+    ...mail,
+    text: `${body}\n\n${plainSignature}`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">${netbudEmailSignatureStyles}</head><body>
+    <div class="netbud-message" style="font-family:${font};font-size:15px;line-height:1.55;color:${ink};">
+      <div class="netbud-message-copy" style="margin:0 0 20px;overflow-wrap:anywhere;word-break:break-word;">${html}</div>
+      ${netbudEmailSignature()}
+    </div></body></html>`
+  };
 }

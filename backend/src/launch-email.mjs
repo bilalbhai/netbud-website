@@ -1,7 +1,7 @@
 // Server-only integration candidate. Nothing imports this from the public website.
 import {fail} from './core.mjs';
 import {renderFinancialPdf} from './financial-pdf.mjs';
-import {quotationEmailHtml} from './netbud-email-signature.mjs';
+import {withNetbudEmailSignature} from './netbud-email-signature.mjs';
 import {applyMailTemplate, editableMailTypes} from '../public/mail-template-format.js';
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -33,20 +33,22 @@ const titles={order_received:'Order received',order_accepted:'Order accepted',or
 Object.assign(titles,{owner_order_received:'New order to review',order_completed:'Order completed',payment_received:'Payment received',owner_payment_received:'Verified payment to review',payment_refunded:'Refund recorded',payment_dispute:'Payment review required'});
 titles.delivery_check='Authorised email forwarding test';
 Object.assign(titles,{owner_quote_accepted:'Customer quote accepted',owner_requirements_received:'Homepage preview requirements received'});
-export function renderMail(message,context,code){
+export function renderMail(message,context,code,{includeSignature=true}={}){
  if(message.message_type==='owner_template_test'){
   const test=context?.template_test;
   if(message.recipient!=='bilal@netbud.com.au'||!test?.subject||!test?.body||/[\r\n]/.test(test.subject))throw Error('Invalid owner email test');
-  return {to:message.recipient,subject:'[Test] '+test.subject,text:'This example contains fictional order details.\n\n'+test.body};
+  return withNetbudEmailSignature({
+   to:message.recipient,subject:'[Test] '+test.subject,text:'This example contains fictional order details.\n\n'+test.body
+  });
  }
  if(['personal_order_email','personal_customer_email'].includes(message.message_type)){
   const authored=context?.owner_message;
   if(!context?.production||!authored?.subject||!authored?.body||/[\r\n]/.test(authored.subject))throw Error('Missing composed email context');
-  if(message.message_type==='personal_customer_email')return {to:message.recipient,subject:authored.subject,text:authored.body};
+  const email={to:message.recipient,subject:authored.subject,text:authored.body};
+  if(message.message_type==='personal_customer_email')return withNetbudEmailSignature(email);
   if(!context.reference)throw Error('Missing composed order reference');
   const ref=/^[0-9]{9}$/.test(context.reference)?'#'+context.reference:context.reference;
-  const html=quotationEmailHtml(authored,ref);
-  return {to:message.recipient,subject:authored.subject,text:authored.body+'\n\nNetBud Order '+ref,...(html?{html}:{})};
+  return withNetbudEmailSignature(email,ref);
  }
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';const shownRef=/^\d{9}$/.test(String(ref))?'#'+ref:ref;
@@ -105,8 +107,11 @@ export function renderMail(message,context,code){
  const subjectTitle=pendingNotice?(awaitingQuote?'Quote request saved':'Order saved · awaiting payment')
   :context?.production&&message.message_type==='payment_received'&&fullyPaid?'Order confirmed · paid in full':title;
  const email={to:message.recipient,subject:`NetBud | ${subjectTitle}${ref?' | '+shownRef:''}`,text};
- return !pendingNotice&&context?.mail_template&&Object.hasOwn(editableMailTypes,message.message_type)
+ const rendered=!pendingNotice&&context?.mail_template&&Object.hasOwn(editableMailTypes,message.message_type)
   ?applyMailTemplate(context.mail_template,shownRef,email):email;
+ if(!includeSignature||!context?.production||message.message_type.startsWith('owner_')||
+   ['delivery_check','email_otp'].includes(message.message_type))return rendered;
+ return withNetbudEmailSignature(rendered);
 }
 export function previewCustomerMail(kind,template){
  if(!Object.hasOwn(editableMailTypes,kind))fail(400,'invalid_input');
@@ -125,7 +130,7 @@ export function previewCustomerMail(kind,template){
   quote:{version:1,amount_cents:25000,scope:'Example website design and development',valid_until:'20 December 2026'},
   draft:{body:kind==='tracking_details'?'Your example order has been dispatched. Sign in to view tracking.':'Please reply with your artwork when ready.'},
   ...(template?{mail_template:template}:{})
- });
+ },undefined,{includeSignature:false});
 }
 export class MockLaunchSender {
  constructor(){this.messages=new Map();this.real=false;}
