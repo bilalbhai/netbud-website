@@ -1,7 +1,9 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { netbudEmailSignature, netbudEmailSignatureStyles } from './src/netbud-email-signature.mjs';
 
 const output = new URL('../output/netbud-email-signature/', import.meta.url);
+const logo = await readFile(new URL('./public/netbud-email-logo.png', import.meta.url));
+const previewSignature = netbudEmailSignature({ logoSource: 'data:image/png;base64,' + logo.toString('base64') });
 await mkdir(output, { recursive: true });
 
 for (const mailbox of ['Sales', 'Orders']) {
@@ -24,19 +26,21 @@ for (const mailbox of ['Sales', 'Orders']) {
 </head>
 <body><main>
   <h1>NetBud ${mailbox} signature</h1>
-  <div id="signature">${netbudEmailSignature()}</div>
+  <div id="signature">${previewSignature}</div>
+  <template id="copy-markup">${netbudEmailSignature()}</template>
   <p>Paste the signature into Gmail under Settings → General → Signature.</p>
   <div class="actions"><button type="button" id="copy">Copy signature</button><output id="result" aria-live="polite"></output></div>
 </main>
 <script>
   const signature = document.getElementById('signature');
+  const copyMarkup = document.getElementById('copy-markup').innerHTML;
   const result = document.getElementById('result');
 
   function writeSignature(event) {
     if (!event.clipboardData) return false;
 
     // Chrome's default selection copy serializes computed widths as pixels.
-    event.clipboardData.setData('text/html', signature.innerHTML);
+    event.clipboardData.setData('text/html', copyMarkup);
     event.clipboardData.setData('text/plain', signature.innerText.trim());
     event.preventDefault();
     return true;
@@ -45,7 +49,7 @@ for (const mailbox of ['Sales', 'Orders']) {
   document.getElementById('copy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({
-        'text/html': new Blob([signature.innerHTML], { type:'text/html' }),
+        'text/html': new Blob([copyMarkup], { type:'text/html' }),
         'text/plain': new Blob([signature.innerText.trim()], { type:'text/plain' })
       })]);
       result.textContent = 'Copied. Paste it into Gmail’s signature box.';
