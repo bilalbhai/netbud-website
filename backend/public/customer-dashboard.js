@@ -123,6 +123,13 @@ export function renderDashboard(orders,options){
      el('li',item.quantity+' × '+item.name+' · '+money(item.amount_cents)+(item.credit_cents?' · Includes '+money(item.credit_cents)+' homepage preview credit':''),rows);
     }
     const terms=el('details',undefined,quote);el('summary','Terms',terms);el('p',q.terms,terms);
+    const schedule=q.payment_schedule;
+    if(schedule){
+     const scheduleBox=el('div',undefined,quote,'detail-row');el('strong','Payment schedule',scheduleBox);
+     el('p',schedule.deposit_cents?'Upfront payment '+money(schedule.deposit_cents):schedule.mode==='completion'?'Payment on completion':'No upfront payment',scheduleBox);
+     for(const stage of schedule.stages||[])el('p',stage.label+' · '+money(stage.amount_cents)+' · '+date(stage.due_date),scheduleBox);
+     if(schedule.balance_cents)el('p','Final balance '+money(schedule.balance_cents)+(schedule.due_date?' · '+date(schedule.due_date):''),scheduleBox);
+    }
    }
    const current=!q.accepted&&q.status!=='rejected'&&Date.parse(q.expires_at)>Date.now();
    el('p',q.accepted?'Accepted':q.status==='rejected'?'Declined':current?'Valid until '+date(q.expires_at):'Expired',quote);
@@ -152,6 +159,7 @@ export function renderDashboard(orders,options){
   const row=el('article',undefined,$('documents'),'document-row');
   el('h2',document.reference,row,'order-reference');
   el('span',orderTitle(document.order_reference)+' · '+date(document.issued_at)+' · '+money(document.total_cents),row);
+  const view=el('a','View document',row,'inline-link');view.href='/account/#document='+encodeURIComponent(document.id);
   const a=el('a','Download PDF',row,'inline-link');a.href='/api/customer/document-pdf?'+new URLSearchParams({id:document.id});
  }
  for(const o of orders){const box=el('article',undefined,$('documents'),'document-row');el('h2',orderTitle(o.reference),box,'order-reference');el('span',date(o.created_at)+' · '+money(o.total_cents),box);let links=0;for(const [title,value] of [['View invoice',o.invoice_url],['View receipt',o.receipt_url]]){const url=safeLink(value);if(url){const a=el('a',title+' ↗',box,'inline-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';links++;}}if(!links)mail(box,'Request a document','Invoice / receipt · '+o.reference);}
@@ -159,13 +167,30 @@ export function renderDashboard(orders,options){
  if(!addresses.size)empty($('addresses'),'No delivery addresses yet.','Addresses recorded with shipped orders will appear here. Digital services do not need a shipping address.',null);else el('p','Choose your delivery address at checkout for each new order.',$('addresses'),'section-note');
 }
 
-export function showLinkedDocument(document,{showPayments}){
+export function showLinkedDocument(document,{showPayments,work,cardAvailable}){
  openSection('documents',false);
  const box=el('article',undefined,null,'panel');$('documents').prepend(box);
  el('h2',document.reference,box,'order-reference');
  el('p',orderTitle(document.order_reference)+' · Document total '+money(document.total_cents),box);
  el('p','Confirmed payments '+money(document.confirmed_cents)+' · Order balance '+money(document.outstanding_cents),box);
  const a=el('a','Download PDF',box,'inline-link');a.href='/api/customer/document-pdf?'+new URLSearchParams({id:document.id});
- if(document.payable)action(box,document.quotation_status==='sent'?'Review quotation':'View available payment options',showPayments);
- else el('p','No payment is available through this document.',box);
+ if(document.payment?.acceptance_required){action(box,'Review quotation',showPayments);return;}
+ const methods=document.payment?.methods||[];
+ if(!methods.length){el('p','No payment is available through this document.',box);return;}
+ el('p','Amount payable '+money(document.payment.amount_cents),box);
+ if(methods.includes('card')&&cardAvailable&&window.NetBudCustomerPayments)action(box,'Pay by card',()=>work(()=>
+  window.NetBudCustomerPayments.start(document.order_id,document.order_reference,undefined,document.id)));
+ for(const [key,title,fields] of [['bank_transfer','Bank transfer',[['bank_name','Bank'],['account_name','Account name'],['bsb','BSB'],['account_number','Account number']]],
+  ['payid','PayID',[['payid','PayID'],['registered_name','Registered name']]]]){
+  if(!methods.includes(key)||!document.payment[key])continue;
+  const method=el('details',undefined,box,'quote-card');el('summary',title,method);
+  const details=document.payment[key];
+  for(const [name,label] of [...fields,['reference','Payment reference']]){
+   const value=name==='reference'?document.payment.reference:details[name];if(!value)continue;
+   const row=el('div',undefined,method,'detail-row');el('span',label+' · '+value,row);
+   action(row,'Copy '+label,()=>work(async()=>{await navigator.clipboard.writeText(value);}));
+  }
+  if(details.instructions)el('p',details.instructions,method);
+  el('p','We’ll update this payment after confirming the funds have arrived.',method);
+ }
 }

@@ -151,7 +151,7 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    if(!Number.isSafeInteger(data.revision)||data.revision<0||data.revision>=2147483647)fail(400,'invalid_input');
    if(action==='save'){
     if(data.replaces!==null)uuid(data.replaces);
-    const input=data.contents;keys(input,['scope','terms','validity_days','items']);
+    const input=data.contents;keys(input,['scope','terms','validity_days','items','payment']);
     for(const field of ['scope','terms'])if(typeof input[field]!=='string'||input[field].length>2500||!input[field].trim()||
       /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input[field]))fail(400,'invalid_input');
     if(!Number.isSafeInteger(input.validity_days)||input.validity_days<1||input.validity_days>90||
@@ -159,6 +159,21 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
     for(const item of input.items){
      keys(item,['id','unit_cents','discount_cents']);uuid(item.id);
      if(![item.unit_cents,item.discount_cents].every(value=>Number.isSafeInteger(value)&&value>=0&&value<=100000000))fail(400,'invalid_input');
+    }
+    if(input.payment!==undefined){
+     const payment=input.payment;
+     keys(payment,['mode','basis_points','fixed_cents','due_date','stages']);
+     const validAmount=(cents,min,max)=>Number.isSafeInteger(cents)&&cents>=min&&cents<=max;
+     const validDate=value=>typeof value==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(value)&&
+      !Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+     if(!['none','completion','percent','fixed'].includes(payment.mode)||
+       (payment.mode==='percent'?!validAmount(payment.basis_points,0,10000):payment.basis_points!==undefined)||
+       (payment.mode==='fixed'?!validAmount(payment.fixed_cents,0,100000000):payment.fixed_cents!==undefined)||
+       (payment.due_date!==undefined&&!validDate(payment.due_date))||!Array.isArray(payment.stages)||payment.stages.length>8)fail(400,'invalid_input');
+     for(const stage of payment.stages){
+      keys(stage,['label','amount_cents','due_date']);text(stage.label,1,120);
+      if(!validAmount(stage.amount_cents,1,100000000)||!validDate(stage.due_date))fail(400,'invalid_input');
+     }
     }
    }
    return reply(200,await repo.rpc('netbud_owner_proposal',{p_actor:identity.id,p_action:action,p_data:data}));
@@ -190,7 +205,12 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    customer:{name:order.customer?.name||order.customer_name||order.name,email:order.customer?.email||order.email},
    seller:{name:'NetBud',email:business.contact_email},items,subtotal_cents:subtotal,
    discount_cents:subtotal-total,total_cents:total,scope:proposal.contents.scope,terms:proposal.contents.terms,
-   schedule:`Valid for ${proposal.contents.validity_days} days after issue. Any eligible homepage preview credit is applied when the quote is published.`,
+   schedule:[`Valid for ${proposal.contents.validity_days} days after issue. Any eligible homepage preview credit is applied when the quote is published.`,
+    proposal.contents.payment?.mode==='percent'?`${proposal.contents.payment.basis_points/100}% upfront on the final quotation total.`:
+    proposal.contents.payment?.mode==='fixed'?`Proposed upfront amount: A$${(proposal.contents.payment.fixed_cents/100).toFixed(2)}.`:
+    proposal.contents.payment?.mode==='completion'?'Payment on completion.':null,
+    ...((proposal.contents.payment?.stages||[]).map(stage=>`${stage.label} · A$${(stage.amount_cents/100).toFixed(2)} · ${stage.due_date}`)),
+   ].filter(Boolean).join('\n'),
   },{origin});
  }
  if(path==='/api/admin/documents'&&media){
@@ -210,15 +230,43 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
     keys(values,['order_id','send']);
     return reply(200,await repo.rpc('netbud_owner_document',{p_actor:identity.id,p_action:'share',p_order:uuid(values.order_id),p_data:{id:uuid(values.send)}}));
    }
-   keys(values,['order_id','kind','source']);
+   keys(values,['order_id','kind','source','amount_cents','stage_index']);
    const {kind,source}=values;
    if(!['quotation','invoice','deposit_invoice','balance_invoice','receipt','credit_note','statement'].includes(kind))fail(400,'invalid_input');
-   if(['quotation','receipt','credit_note'].includes(kind))uuid(source);
+   if(values.stage_index!==undefined&&(kind!=='balance_invoice'||!Number.isInteger(values.stage_index)||values.stage_index<0||values.stage_index>7||values.amount_cents!==undefined))fail(400,'invalid_input');
+   if(['quotation','receipt','credit_note'].includes(kind)||values.stage_index!==undefined)uuid(source);
    else if(source!==undefined)fail(400,'invalid_input');
-   const document=await repo.rpc('netbud_owner_document',{p_actor:identity.id,p_action:'issue',p_order:uuid(values.order_id),p_data:{kind,source}});
+   if(values.amount_cents!==undefined&&(kind!=='balance_invoice'||!Number.isSafeInteger(values.amount_cents)||values.amount_cents<1||values.amount_cents>100000000))fail(400,'invalid_input');
+   const document=await repo.rpc('netbud_owner_document',{p_actor:identity.id,p_action:'issue',p_order:uuid(values.order_id),p_data:{kind,source,amount_cents:values.amount_cents,stage_index:values.stage_index}});
    return reply(200,{reference:document.reference});
   }
   fail(405,'method_not_allowed');
+ }
+ if(path==='/api/admin/document-payment-settings'&&media){
+  if(await repo.rpc('netbud_staff',{p_actor:identity.id})!=='owner')fail(403,'access_denied');
+  if(request.method==='GET')return reply(200,await repo.rpc('netbud_document_payment_admin',{p_actor:identity.id,p_action:'get'}));
+  if(request.method!=='POST')fail(405,'method_not_allowed');
+  const input=await body();keys(input,['action','data']);
+  const {action,data}=input;
+  const switches=['card_enabled','bank_enabled','payid_enabled'];
+  if(action==='record'){
+   keys(data,['key','order_id','item_id','document_id','kind','amount_cents','evidence','verified','method','transaction_reference','payment_date']);
+   if(data.document_id!==undefined)uuid(data.document_id);
+   uuid(data.key);text(data.transaction_reference,5,100);
+   if(!['bank_transfer','payid'].includes(data.method)||!['deposit','balance'].includes(data.kind)||!/^20\d{2}-\d{2}-\d{2}$/.test(data.payment_date))fail(400,'invalid_input');
+   validateAdmin('manual_payment',{order_id:data.order_id,item_id:data.item_id,kind:data.kind,amount_cents:data.amount_cents,evidence:data.evidence,verified:data.verified});
+  }else if(['save','verify','override'].includes(action)){
+   keys(data,[...switches,...(action==='override'?['document_id']:action==='save'?['revision','details']:['revision','verified'])]);
+   if(switches.some(field=>typeof data[field]!=='boolean'))fail(400,'invalid_input');
+   if(action==='override')uuid(data.document_id);
+   else if(!Number.isSafeInteger(data.revision)||data.revision<0)fail(400,'invalid_input');
+   if(action==='save'){
+    keys(data.details,['bank_name','account_name','bsb','account_number','payid','payid_name','instructions']);
+    if(Object.values(data.details).some(value=>typeof value!=='string'||value.length>500||/[\x00-\x1f]/.test(value)))fail(400,'invalid_input');
+   }
+   if(action==='verify'&&data.verified!==true)fail(400,'invalid_input');
+  }else fail(400,'invalid_input');
+  return reply(200,await repo.rpc('netbud_document_payment_admin',{p_actor:identity.id,p_action:action,p_data:data}));
  }
  if(path==='/api/admin/global-search'&&media&&request.method==='POST'){
   const input=await body();keys(input,['query']);

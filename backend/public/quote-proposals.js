@@ -59,6 +59,12 @@ async function editor(section,{api,date,order,items,compose}){
     downloadPdf(await api('documents?'+new URLSearchParams({order_id,id:issued.id})),document.reference.toLowerCase()+'.pdf');
     feedback.textContent='Quotation '+document.reference+' is available in Financial documents.';
    });
+   if(proposal.status==='accepted')for(const [index,stage] of (proposal.contents.approved_payment?.stages||[]).entries()){
+    add(item,'button','Invoice '+stage.label,{type:'button'}).onclick=()=>run(async()=>{
+     const issued=await api('documents',{order_id,kind:'balance_invoice',source:proposal.id,stage_index:index});
+     feedback.textContent='Milestone invoice '+issued.reference+' is available in Financial documents.';
+    });
+   }
    if(proposal.status==='draft')add(item,'button','Edit draft',{type:'button'}).onclick=()=>open(proposal);
    if(['sent','rejected'].includes(proposal.status)&&['received','accepted'].includes(order.status))
     add(item,'button','Revise quotation',{type:'button'}).onclick=()=>open(null,proposal);
@@ -87,6 +93,44 @@ async function editor(section,{api,date,order,items,compose}){
    choose.onchange=()=>{price.required=discount.required=choose.checked;price.disabled=discount.disabled=!choose.checked;};
    return {item,choose,price,discount};
   });
+  const paymentFields=add(form,'fieldset');add(paymentFields,'legend','Payment schedule');
+  const previousPayment=contents?.payment;
+  const paymentMode=field(paymentFields,'Upfront payment','select',{required:true});
+  for(const [value,label] of [['none','No deposit'],['completion','Payment on completion'],['percent','Percentage deposit'],['fixed','Fixed deposit']])
+   add(paymentMode,'option',label,{value});
+  paymentMode.value=previousPayment?.mode||'none';
+  const percent=field(paymentFields,'Deposit percentage','input',{type:'number',min:0,max:100,step:'0.01',value:(previousPayment?.basis_points||0)/100});
+  const presets=add(paymentFields,'div',null,{className:'order-shortcuts'});
+  for(const value of [10,25,50,75,100])add(presets,'button',value+'%',{type:'button'}).onclick=()=>{
+   percent.value=value;percent.dispatchEvent(new Event('input',{bubbles:true}));percent.focus();
+  };
+  const fixed=field(paymentFields,'Deposit amount (AUD)','input',{type:'number',min:0,max:1000000,step:'0.01',value:(previousPayment?.fixed_cents||0)/100});
+  const due=field(paymentFields,'Final payment due date (optional)','input',{type:'date',value:previousPayment?.due_date||''});
+  const stages=add(paymentFields,'div');
+  function refreshMode(){
+   percent.disabled=percent.parentElement.hidden=presets.hidden=paymentMode.value!=='percent';
+   fixed.disabled=fixed.parentElement.hidden=paymentMode.value!=='fixed';
+   percent.required=!percent.disabled;fixed.required=!fixed.disabled;
+  }
+  paymentMode.addEventListener('change',refreshMode);refreshMode();
+  function stageRow(prior){
+   if(stages.childElementCount>=8)return;
+   const row=add(stages,'div',null,{className:'stage-row'});
+   field(row,'Milestone or instalment','input',{name:'stage-label',required:true,maxLength:120,value:prior?.label||''});
+   field(row,'Amount (AUD)','input',{name:'stage-amount',type:'number',required:true,min:'0.01',step:'0.01',value:prior?prior.amount_cents/100:''});
+   field(row,'Due date','input',{name:'stage-date',type:'date',required:true,value:prior?.due_date||''});
+   add(row,'button','Remove stage',{type:'button'}).onclick=()=>{row.remove();form.dispatchEvent(new Event('input'));};
+  }
+  for(const stage of previousPayment?.stages||[])stageRow(stage);
+  add(paymentFields,'button','Add milestone or instalment',{type:'button'}).onclick=()=>{stageRow();form.dispatchEvent(new Event('input'));};
+  const paymentValues=()=>({mode:paymentMode.value,
+   ...(paymentMode.value==='percent'?{basis_points:Math.round(Number(percent.value)*100)}:{}),
+   ...(paymentMode.value==='fixed'?{fixed_cents:Math.round(Number(fixed.value)*100)}:{}),
+   ...(due.value?{due_date:due.value}:{}),stages:[...stages.children].map(row=>({
+    label:row.querySelector('[name="stage-label"]').value.trim(),amount_cents:Math.round(Number(row.querySelector('[name="stage-amount"]').value)*100),
+    due_date:row.querySelector('[name="stage-date"]').value,
+   })),
+  });
   const controls=add(form,'div',null,{className:'order-shortcuts'});
   add(controls,'button','Save quotation draft',{type:'submit',disabled:!selections.length});
   const preview=add(form,'div',null,{ariaLive:'polite'});
@@ -106,6 +150,11 @@ async function editor(section,{api,date,order,items,compose}){
      add(preview,'p',item.quantity+' × '+item.name+' · '+amount.format(subtotal/100));
     }
     add(preview,'strong','Subtotal before any eligible homepage preview credit: '+amount.format(total/100));
+    const policy=paymentValues();
+    if(policy.mode==='percent')add(preview,'p',`${policy.basis_points/100}% deposit on the final quoted amount.`);
+    if(policy.mode==='fixed')add(preview,'p','Fixed deposit '+amount.format(policy.fixed_cents/100));
+    if(policy.mode==='completion')add(preview,'p','Payment on completion.');
+    for(const stage of policy.stages)add(preview,'p',stage.label+' · '+amount.format(stage.amount_cents/100)+' · '+stage.due_date);
    });
   };
   let unsaved=false;
@@ -115,7 +164,7 @@ async function editor(section,{api,date,order,items,compose}){
     const lines=values();
     if(!lines.length)throw Error('Select at least one quotation item.');
     const result=await api('quote-proposals',{action:'save',data:{id,order_id,replaces,revision:record?.revision||0,
-     contents:{scope:scope.value.trim(),terms:terms.value.trim(),validity_days:Number(validity.value),items:lines}}});
+     contents:{scope:scope.value.trim(),terms:terms.value.trim(),validity_days:Number(validity.value),items:lines,payment:paymentValues()}}});
     await refresh();open(result);feedback.textContent='Quotation draft saved.';
    });
   };

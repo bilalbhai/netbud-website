@@ -79,7 +79,8 @@ export function createLiveStripe({env,repo=supabaseRepository(env),customerAuth=
    const data=await body(request);
    if(url.pathname.endsWith('/status')){keys(data,['order_id']);uuid(data.order_id);return customerAuth.decorate(reply(200,await rpc('status',data,principal)),customer);}
    if(env.PRODUCTION_GUEST_APPROVED!=='true'||env.STRIPE_LIVE_APPROVED!=='true'||env.PAYMENTS_MODE!=='live')return reply(503,{error:'stripe_live_disabled'});
-   keys(data,['order_id','item_id','purpose']);uuid(data.order_id);if(data.item_id)uuid(data.item_id);if(!['balance','deposit'].includes(data.purpose))fail(400,'invalid_input');
+   keys(data,['order_id','item_id','purpose','document_id']);uuid(data.order_id);if(data.item_id)uuid(data.item_id);if(!['balance','deposit'].includes(data.purpose))fail(400,'invalid_input');
+   if(data.document_id!==undefined){uuid(data.document_id);if(data.item_id||data.purpose!=='balance')fail(400,'invalid_input');}
    const provider=new StripeLive(env,fetcher);
    await provider.verifyAccount({forCheckout:true}); // No reservation if account eligibility is already known to fail.
    const attempt=await rpc('reserve',{...data,key:uuid(request.headers.get('idempotency-key')),hash:await digest(JSON.stringify(data))},principal);

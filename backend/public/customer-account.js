@@ -32,7 +32,7 @@ import {validateCustomerProfile,normalisePhone} from './profile-validation.js';
   renderDashboard(data.orders,settings);
   $('previous').hidden=page===0;$('next').hidden=data.orders.length<20;
   $('account-pagination').hidden=page===0&&data.orders.length<20;$('page-number').textContent='Orders · page '+(page+1);
-  if(linked)showLinkedDocument(linked,{showPayments:()=>work(async()=>{
+  if(linked)showLinkedDocument(linked,{work,cardAvailable:config.paymentsEnabled,showPayments:()=>work(async()=>{
    const selected=await api('orders?order='+encodeURIComponent(linked.order_id));
    renderDashboard(selected.orders,settings);$('account-pagination').hidden=true;openSection('payments');
   })});
@@ -57,5 +57,8 @@ import {validateCustomerProfile,normalisePhone} from './profile-validation.js';
   controls();
  }
  mountPhoneInputs();initialiseDashboard();$('refresh-orders').onclick=()=>work(load);
+ window.addEventListener('hashchange',()=>{
+  if(/^#document=[a-f0-9-]{36}$/i.test(location.hash)&&!$('account').hidden)work(load);
+ });
  restoreAccount();
 })();

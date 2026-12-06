@@ -89,7 +89,11 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
     if(!await limit('documents:'+c.user,24,600))bad(429,'rate_limited');
     const data=await repo.rpc('netbud_customer_document',{p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,
      p_action:action==='document-pdf'?'download':id?'describe':'list',p_id:id});
-    if(action==='documents')return response(200,data,c);
+    if(action==='documents'){
+     if(!id)return response(200,data,c);
+     const payment=await repo.rpc('netbud_document_instructions',{p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,p_id:id});
+     return response(200,{...data,payment},c);
+    }
     const pdf=await downloadFinancialPdf(data,{origin:env.APP_ORIGIN});
     if(c.changed)pdf.headers.set('Set-Cookie',cookie(await seal(c),Math.max(0,Math.floor((c.until-Date.now())/1000))));
     return pdf;

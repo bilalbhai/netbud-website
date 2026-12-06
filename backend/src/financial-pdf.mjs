@@ -144,6 +144,7 @@ export async function renderFinancialPdf(document, {logoSvg=financialLogoV1,orig
   label(quotation?'Your project at a glance':document.kind==='receipt'?'Payment received':'Document total',summaryX+16,y+22);
   t(aud(document.total_cents),summaryX+16,y+40,{size:27,weight:true,color:accent});
   if (document.payable_cents > 0) t(`${document.draft?'Proposed payment':'Amount due'} ${aud(document.payable_cents)}`,summaryX+16,y+78,{size:10,color:accent});
+  if(document.payment_due_date)t('Due '+day(document.payment_due_date+'T12:00:00+11:00'),summaryX+16,y+91,{size:8,color:accent});
   y=Math.max(y+124,headlineY+11);
   line(y);y+=12;
   const columns=[[quotation?'Prepared for':'Bill to',document.customer?.name,document.customer?.email],
@@ -232,7 +233,13 @@ export async function renderFinancialPdf(document, {logoSvg=financialLogoV1,orig
     y+=107;
   }
 
-  for (const [labelText,value] of [['Scope of work',document.scope],['Payment schedule',document.schedule],['Terms',document.terms]]) {
+  const plan=document.payment_schedule;
+  const schedule=plan?[
+    plan.deposit_cents?`Upfront payment ${aud(plan.deposit_cents)}`:plan.mode==='completion'?'Payment on completion':'No upfront payment',
+    ...(plan.stages||[]).map(stage=>`${stage.label} · ${aud(stage.amount_cents)} · ${day(stage.due_date+'T12:00:00+11:00')}`),
+    plan.balance_cents?`Final balance ${aud(plan.balance_cents)}${plan.due_date?' · '+day(plan.due_date+'T12:00:00+11:00'):''}`:null,
+  ].filter(Boolean).join('\n'):document.schedule;
+  for (const [labelText,value] of [['Scope of work',document.scope],['Payment schedule',schedule],['Terms',document.terms]]) {
     if (!value) continue;
     room(34);t(labelText,gutter,y,{size:13,weight:true});y+=19;
     paragraph(value);y+=12;

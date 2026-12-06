@@ -6,21 +6,21 @@
  function destination(data){let u;try{u=new URL(data.checkout_url);}catch{throw Error('The payment destination could not be verified.');}
   if(data.livemode!==true||u.protocol!=='https:'||u.hostname!=='checkout.stripe.com'||u.port||u.username||u.password||!/^\/(c|g)\/pay\/cs_live_[A-Za-z0-9]+$/.test(u.pathname))throw Error('The payment destination could not be verified.');return u.href;
  }
- async function request(order,create,item){
+ async function request(order,create,item,document){
   if(!uuid(order))throw Error('Check your NetBud order reference.');
   const purpose=item?{purpose:'deposit',item_id:item}:{purpose:'balance'};
-  const scope=item?order+':'+item:order;
-  let response;try{response=await fetch('/api/ordering/payments/'+(create?'checkout':'status'),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(create?{'Idempotency-Key':key(scope)}:{})},body:JSON.stringify({order_id:order,...(create?purpose:{})}),signal:AbortSignal.timeout(20000)});}catch{throw Error('The payment outcome could not be checked. Check recorded status before trying again.');}
+  const scope=item||document?order+':'+(item||document):order;
+  let response;try{response=await fetch('/api/ordering/payments/'+(create?'checkout':'status'),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',...(create?{'Idempotency-Key':key(scope)}:{})},body:JSON.stringify({order_id:order,...(create?purpose:{}),...(create&&document?{document_id:document}:{})}),signal:AbortSignal.timeout(20000)});}catch{throw Error('The payment outcome could not be checked. Check recorded status before trying again.');}
   let data;try{data=await response.json();}catch{throw Error('Payment status is temporarily unavailable.');}
   if(!response.ok){if(response.status===401)throw Error('Sign in with your email code to continue.');if(['provider_outcome_uncertain','payment_verification_pending'].includes(data.error))throw Error('Payment verification is pending. Check recorded status; do not open a new checkout.');throw Error('Payment is not available for this order yet. Your order has been kept.');}
   return data;
  }
- async function start(order,reference,item){if(item!==undefined&&!uuid(item))throw Error('This deposit is unavailable.');if(pending.has(order))return;pending.add(order);try{
+ async function start(order,reference,item,document){if(item!==undefined&&!uuid(item)||document!==undefined&&(!uuid(document)||item))throw Error('This payment is unavailable.');if(pending.has(order))return;pending.add(order);try{
   const history=await request(order,false);if(!Array.isArray(history))throw Error('Payment status could not be verified.');const previous=history.at(-1);
   if(previous&&['creating','uncertain','pending'].includes(previous.state))throw Error('Payment verification is pending. Check recorded status before trying again.');
-  const scope=item?order+':'+item:order;
+  const scope=item||document?order+':'+(item||document):order;
   if(previous&&['paid','expired','failed','refunded'].includes(previous.state)){keys.delete(scope);try{sessionStorage.removeItem('netbud-payment-key:'+scope);}catch{}}
-  const data=await request(order,true,item);if(!data.checkout_url)throw Error('Payment verification is pending. Check recorded status before trying again.');const url=destination(data);try{sessionStorage.setItem('netbud-active-payment-order',order);if(reference)sessionStorage.setItem('netbud-active-payment-reference',reference);}catch{}window.location.assign(url);
+  const data=await request(order,true,item,document);if(!data.checkout_url)throw Error('Payment verification is pending. Check recorded status before trying again.');const url=destination(data);try{sessionStorage.setItem('netbud-active-payment-order',order);if(reference)sessionStorage.setItem('netbud-active-payment-reference',reference);}catch{}window.location.assign(url);
  }finally{pending.delete(order);}}
  window.NetBudCustomerPayments={start,check:order=>request(order,false)};
  const form=document.getElementById('payment-status');if(!form)return;
