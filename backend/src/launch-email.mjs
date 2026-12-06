@@ -1,6 +1,7 @@
 // Server-only integration candidate. Nothing imports this from the public website.
 import {fail} from './core.mjs';
 import {renderFinancialPdf} from './financial-pdf.mjs';
+import {quotationEmailHtml} from './netbud-email-signature.mjs';
 import {applyMailTemplate, editableMailTypes} from '../public/mail-template-format.js';
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -44,7 +45,8 @@ export function renderMail(message,context,code){
   if(message.message_type==='personal_customer_email')return {to:message.recipient,subject:authored.subject,text:authored.body};
   if(!context.reference)throw Error('Missing composed order reference');
   const ref=/^[0-9]{9}$/.test(context.reference)?'#'+context.reference:context.reference;
-  return {to:message.recipient,subject:authored.subject,text:authored.body+'\n\nNetBud Order '+ref};
+  const html=quotationEmailHtml(authored,ref);
+  return {to:message.recipient,subject:authored.subject,text:authored.body+'\n\nNetBud Order '+ref,...(html?{html}:{})};
  }
  const title=titles[message.message_type];if(!title)throw Error('Unsupported notification');
  const ref=context?.reference||'';const shownRef=/^\d{9}$/.test(String(ref))?'#'+ref:ref;
@@ -139,7 +141,7 @@ export class ResendSender {
   const publicRecipient=this.publicRecipients&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(mail.to||'')&&!mail.to.endsWith('.test');
   if(!this.enabled||!this.apiKey||(!this.allow.has(mail.to)&&!publicRecipient))throw Error('Real sending not authorised');
   if(/[\r\n]/.test(mail.to+mail.subject)||!dedupe||dedupe.length>200)throw Error('Invalid message');
-  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text,...(mail.attachment?{attachments:[mail.attachment]}:{})}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
+  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text,...(mail.html?{html:mail.html}:{}),...(mail.attachment?{attachments:[mail.attachment]}:{})}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
   // Never forward a server credential/mail body to a redirect destination or
   // infer whether a provider accepted a message from a redirect response.
   const status=diagnostics?{httpStatus:r.status}:{};

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dispatchLaunchMail,ResendSender} from '../src/launch-email.mjs';
+import {dispatchLaunchMail,renderMail,ResendSender} from '../src/launch-email.mjs';
+import {netbudEmailSignature} from '../src/netbud-email-signature.mjs';
 import {createTurnstile} from '../src/bot-protection.mjs';
 const mail={to:'transport@example.test',subject:'NetBud | Synthetic transport test',text:'Synthetic only'};
 const sender=fetcher=>new ResendSender({enabled:true,domainVerified:true,ownerApproved:true,apiKey:'synthetic-only',allowedRecipients:[mail.to],fetcher});
@@ -18,6 +19,32 @@ test('Resend redirect cannot be interpreted as acceptance or automatically follo
   calls++;assert.equal(init.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/leak'}});
  });
  assert.deepEqual(await provider.send(mail,'same-key'),{outcome:'uncertain'});assert.equal(calls,1);
+});
+test('quotation email has a NetBud HTML signature, the original account link and a plain-text fallback',async()=>{
+ const message={message_type:'personal_order_email',recipient:mail.to};
+ const documentId='54399599-e370-4b60-a738-8f1c4c9a0c16';
+ const accountUrl=`https://www.netbud.com.au/account/#document=${documentId}`;
+ const context={production:true,reference:'620000123',owner_message:{subject:'Your NetBud document NB-Q-123',
+  body:`Review your quotation in My Account at ${accountUrl}\n<script>untrusted</script>\n\nKind regards,\nNetBud\n0425 714 451 | sales@netbud.com.au\nhttps://www.netbud.com.au`}};
+ const outgoing=renderMail(message,context);
+ assert.ok(outgoing.html.includes(`href="${accountUrl}"`));
+ assert.ok(outgoing.html.includes('Bilal Zafar'));
+ assert.ok(outgoing.html.includes('mailto:sales@netbud.com.au'));
+ assert.ok(outgoing.html.includes('tel:+61425714451'));
+ assert.ok(outgoing.html.includes('netbud-email-logo.png'));
+ assert.ok(outgoing.html.includes('&lt;script&gt;untrusted&lt;/script&gt;'));
+ assert.ok(!outgoing.html.includes('<script>'));
+ assert.ok(outgoing.text.includes(accountUrl));
+ assert.ok(netbudEmailSignature({mailbox:'orders'}).includes('mailto:orders@netbud.com.au'));
+ assert.ok(!renderMail(message,{...context,owner_message:{...context.owner_message,subject:'Your NetBud document NB-I-123'}}).html);
+ const id=crypto.randomUUID();
+ const provider=sender(async(_url,init)=>{
+  const body=JSON.parse(init.body);
+  assert.equal(body.html,outgoing.html);
+  assert.equal(body.text,outgoing.text);
+  return Response.json({id});
+ });
+ assert.deepEqual(await provider.send(outgoing,'synthetic-html-quote'),{outcome:'accepted',id});
 });
 test('verified document mail renders one temporary PDF and refuses a different recipient',async()=>{
  let calls=0,finishes=[];const id=crypto.randomUUID(),origin='https://www.netbud.com.au';

@@ -123,6 +123,13 @@ export async function buildStaging(output=path.join(root,'.cache/phase-h-bundle'
  }
  if(environment==='production')for(const file of manifest.filter(f=>f.path.endsWith('.html'))){const target=path.join(publicDir,file.path);const text=publicHead(await readFile(target,'utf8'));await writeFile(target,text);file.sha256=sha(text);}
  for(const [dest,source] of Object.entries(appFiles)){let data=transform(await readFile(new URL('./public/'+source,import.meta.url),'utf8'),dest);if(dest==='account/profile-validation.js'){data=(await build({entryPoints:[fileURLToPath(new URL('./public/'+source,import.meta.url))],bundle:true,format:'esm',platform:'browser',write:false,minify:true,target:'es2020'})).outputFiles[0].text;}await mkdir(path.dirname(path.join(publicDir,dest)),{recursive:true});await writeFile(path.join(publicDir,dest),data);manifest.push({path:dest,sha256:sha(data),application:true});}
+ if(environment==='production'){
+  const name='images/netbud-email-logo.png';
+  const bytes=await readFile(new URL('./public/netbud-email-logo.png',import.meta.url));
+  await mkdir(path.join(publicDir,'images'),{recursive:true});
+  await writeFile(path.join(publicDir,name),bytes);
+  manifest.push({path:name,sha256:sha(bytes),application:true});
+ }
  const result=await build({entryPoints:[fileURLToPath(new URL('./entry.mjs',import.meta.url))],outfile:path.join(publicDir,'_worker.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',metafile:true,sourcemap:false,legalComments:'none',minify:true,
   define:{__NETBUD_DIAGNOSTIC_BUILD__:JSON.stringify(diagnosticBuildId)}});
  if(Object.keys(result.metafile.inputs).some(x=>/local-admin-session|\/test\/|backup\.mjs|local\.mjs/.test(x)))throw Error('Development code in server bundle');
