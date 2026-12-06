@@ -19,7 +19,8 @@ test('multi-item quotations preserve the original decision, chargeable line tota
  }
  await db.exec('create table netbud.business_settings(singleton boolean primary key,contact_email text);insert into netbud.business_settings values(true,\'sales@netbud.com.au\');');
  for(const file of ['20261205042556_customer_quote_deposit_options','20261206055800_financial_document_snapshots',
-  '20261206062300_quotation_payment_schedules','20261206063000_document_payment_methods','20261206064600_document_email_attachments']){
+  '20261206062300_quotation_payment_schedules','20261206063000_document_payment_methods','20261206064600_document_email_attachments',
+  '20261206090049_quotation_email_footer']){
   await db.exec(await readFile(new URL('../../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
  }
  await db.exec("update netbud.production_readiness set email_verified=true,bot_verified=true,recovery_verified=true,business_verified=true,intake_enabled=true;update netbud.stripe_live_policy set enabled=true;update netbud.products set tax_class='taxable';");
@@ -85,6 +86,10 @@ test('multi-item quotations preserve the original decision, chargeable line tota
   payment:{mode:'percent',basis_points:2500,stages,due_date:'2027-02-01'}}});
  assert.equal(revision.version,2);
  await owner('publish',{id:revision.id,revision:revision.revision});
+ const footer='Kind regards,\nNetBud\n0425 714 451 | sales@netbud.com.au\nhttps://www.netbud.com.au';
+ const notification=(await db.query('select body from netbud.owner_mail where request_key=$1',[revision.id])).rows[0];
+ assert.ok(notification.body.endsWith(footer));
+ assert.equal(notification.body.split(footer).length,2);
  assert.equal((await buyer('accept_quote',revision.id)).accepted,true);
  assert.equal((await buyer('accept_quote',revision.id)).accepted,true);
  const accepted=(await db.query('select count(*)::int as count from netbud.quote_acceptances')).rows[0].count;
@@ -122,6 +127,15 @@ test('multi-item quotations preserve the original decision, chargeable line tota
  await db.query("update netbud.outbox set status='sending',lease_token=$1,lease_until=now()+interval '5 minutes' where id=$2",[lease,emailJob.id]);
  assert.deepEqual((await repo.rpc('netbud_launch_context',{p_id:emailJob.id,p_lease:lease})).financial_document,invoice);
  await assert.rejects(repo.rpc('netbud_launch_context',{p_id:emailJob.id,p_lease:crypto.randomUUID()}),{status:409,code:'invalid_lease'});
+ assert.ok(!(await db.query('select body from netbud.owner_mail where id=$1',[emailJob.id])).rows[0].body.includes(footer));
+ const savedQuote=(await documents('list')).find(row=>row.kind==='quotation');
+ const quoteEmail=await documents('share',{id:savedQuote.id});
+ const quoteLease=crypto.randomUUID();
+ await db.query("update netbud.outbox set status='sending',lease_token=$1,lease_until=now()+interval '5 minutes' where id=$2",[quoteLease,quoteEmail.id]);
+ const sentQuote=await repo.rpc('netbud_launch_context',{p_id:quoteEmail.id,p_lease:quoteLease});
+ assert.ok(sentQuote.owner_message.body.endsWith(footer));
+ assert.deepEqual(sentQuote.financial_document,quoteDocument);
+ assert.equal((await documents('share',{id:savedQuote.id})).id,quoteEmail.id);
  const sessions=(await db.query('select * from netbud.customer_auth_sessions')).rows;
  const session=sessions.find(s=>s.user_id===actors.stranger);
  const describe={p_user:actors.stranger,p_session:session.auth_session_id,p_hash:session.token_hash,p_email:email,p_action:'describe',p_id:invoiceId};

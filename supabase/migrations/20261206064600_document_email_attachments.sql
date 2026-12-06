@@ -17,7 +17,7 @@ begin
  join netbud.orders o on o.id=s.order_id and not o.test_only join netbud.customers c on c.id=o.customer_id
  where m.id=p_id and m.message_type='personal_order_email' and m.status='sending' and m.launch_managed
   and m.lease_token=p_lease and m.lease_until>now() and authored.subject='Your NetBud document '||i.number
-  and authored.body='Sign in with the email address used for this order to view and download your NetBud document: https://www.netbud.com.au/account/#document='||i.id;
+  and split_part(authored.body,E'\n\n',1)='Sign in with the email address used for this order to view and download your NetBud document: https://www.netbud.com.au/account/#document='||i.id;
  if not found then return context;end if;
  if data.recipient is distinct from data.email or data.recipient is distinct from (data.snapshot->'customer'->>'email') then return null;end if;
  return context||jsonb_build_object('financial_document',data.snapshot);
