@@ -1,5 +1,6 @@
 // Server-only integration candidate. Nothing imports this from the public website.
 import {fail} from './core.mjs';
+import {renderFinancialPdf} from './financial-pdf.mjs';
 import {applyMailTemplate, editableMailTypes} from '../public/mail-template-format.js';
 const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -138,7 +139,7 @@ export class ResendSender {
   const publicRecipient=this.publicRecipients&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(mail.to||'')&&!mail.to.endsWith('.test');
   if(!this.enabled||!this.apiKey||(!this.allow.has(mail.to)&&!publicRecipient))throw Error('Real sending not authorised');
   if(/[\r\n]/.test(mail.to+mail.subject)||!dedupe||dedupe.length>200)throw Error('Invalid message');
-  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
+  let r;try{r=await this.fetcher('https://api.resend.com/emails',{method:'POST',redirect:'manual',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json','Idempotency-Key':dedupe},body:JSON.stringify({from:'NetBud <noreply@netbud.com.au>',reply_to:'sales@netbud.com.au',to:[mail.to],subject:mail.subject,text:mail.text,...(mail.attachment?{attachments:[mail.attachment]}:{})}),signal:AbortSignal.timeout(5000)});}catch{return {outcome:'uncertain'};}
   // Never forward a server credential/mail body to a redirect destination or
   // infer whether a provider accepted a message from a redirect response.
   const status=diagnostics?{httpStatus:r.status}:{};
@@ -162,6 +163,16 @@ export async function dispatchLaunchMail({repo,sender,transportKey,enabled=false
   else{
    const mail=renderMail(m,{...context,...(publicOrigin?{account_url:publicOrigin+'/account/'}:{})},code);
    subject=mail.subject;
+   if(context.financial_document){
+    const document=context.financial_document;
+    if(m.message_type!=='personal_order_email'||!publicOrigin||document.draft||document.customer?.email!==mail.to||
+     !/^NB-[A-Z]{1,2}-[1-9][0-9]{0,15}$/.test(document.reference))throw Error('Invalid email document');
+    const bytes=await renderFinancialPdf(document,{origin:publicOrigin});
+    if(bytes.length>1048576)throw Error('Document exceeds attachment limit');
+    let binary='';
+    for(let at=0;at<bytes.length;at+=8192)binary+=String.fromCharCode(...bytes.subarray(at,at+8192));
+    mail.attachment={filename:document.reference.toLowerCase()+'.pdf',content_type:'application/pdf',content:btoa(binary)};
+   }
    result=await sender.send(mail,'netbud-'+m.id,{diagnostics:recordDelivery});
    failure={failed:'provider_rejected',retry:'provider_rate_limited',uncertain:'provider_outcome_unknown'}[result.outcome]||null;
   }

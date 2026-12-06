@@ -19,7 +19,7 @@ test('multi-item quotations preserve the original decision, chargeable line tota
  }
  await db.exec('create table netbud.business_settings(singleton boolean primary key,contact_email text);insert into netbud.business_settings values(true,\'sales@netbud.com.au\');');
  for(const file of ['20261205042556_customer_quote_deposit_options','20261206055800_financial_document_snapshots',
-  '20261206062300_quotation_payment_schedules','20261206063000_document_payment_methods']){
+  '20261206062300_quotation_payment_schedules','20261206063000_document_payment_methods','20261206064600_document_email_attachments']){
   await db.exec(await readFile(new URL('../../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
  }
  await db.exec("update netbud.production_readiness set email_verified=true,bot_verified=true,recovery_verified=true,business_verified=true,intake_enabled=true;update netbud.stripe_live_policy set enabled=true;update netbud.products set tax_class='taxable';");
@@ -116,8 +116,12 @@ test('multi-item quotations preserve the original decision, chargeable line tota
  const summary=await documents('list');
  const {id:invoiceId}=summary.find(row=>row.kind==='invoice');
  assert.deepEqual(await documents('get',{id:invoiceId}),invoice);
- await documents('share',{id:invoiceId});await documents('share',{id:invoiceId});
+ const emailJob=await documents('share',{id:invoiceId});await documents('share',{id:invoiceId});
  assert.equal((await db.query("select count(*)::int as count from netbud.outbox where order_id=$1 and message_type='personal_order_email'",[order_id])).rows[0].count,3);
+ const lease=crypto.randomUUID();
+ await db.query("update netbud.outbox set status='sending',lease_token=$1,lease_until=now()+interval '5 minutes' where id=$2",[lease,emailJob.id]);
+ assert.deepEqual((await repo.rpc('netbud_launch_context',{p_id:emailJob.id,p_lease:lease})).financial_document,invoice);
+ await assert.rejects(repo.rpc('netbud_launch_context',{p_id:emailJob.id,p_lease:crypto.randomUUID()}),{status:409,code:'invalid_lease'});
  const sessions=(await db.query('select * from netbud.customer_auth_sessions')).rows;
  const session=sessions.find(s=>s.user_id===actors.stranger);
  const describe={p_user:actors.stranger,p_session:session.auth_session_id,p_hash:session.token_hash,p_email:email,p_action:'describe',p_id:invoiceId};
