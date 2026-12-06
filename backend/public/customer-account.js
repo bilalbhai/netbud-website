@@ -1,4 +1,4 @@
-import {initialiseDashboard,renderDashboard,clearDashboard,openSection} from './dashboard.js';
+import {initialiseDashboard,renderDashboard,clearDashboard,openSection,showLinkedDocument} from './dashboard.js';
 import {mountPhoneInputs} from './phone-input.js';
 import {validateCustomerProfile,normalisePhone} from './profile-validation.js';
 (() => {
@@ -19,8 +19,25 @@ import {validateCustomerProfile,normalisePhone} from './profile-validation.js';
   return new Promise((resolve,reject)=>{let widget,ended=false;const finish=(error,value)=>{if(ended)return;ended=true;clearTimeout(timer);if(widget!==undefined)window.turnstile.remove(widget);$('bot').replaceChildren();error?reject(Error(error)):resolve(value);};const timer=setTimeout(()=>finish('Security verification expired. Please try again.'),120000);widget=window.turnstile.render($('bot'),{sitekey:config.turnstileSiteKey,action:'customer_login',callback:token=>finish(null,token),'error-callback':()=>finish('Security verification failed. Please try again.'),'expired-callback':()=>finish('Security verification expired. Please try again.')});});
  }
  function p(parent,text){const el=document.createElement('p');el.textContent=text;parent.append(el);}
- async function load(){const s=await api('session');$('identity').textContent=s.email;$('signin').hidden=true;$('account').hidden=false;$('auth-shell').hidden=true;$('auth-intro').hidden=true;$('checkout-link').hidden=!config.orderingEnabled;$('code').value='';const [data,websiteProjects]=await Promise.all([api('orders?page='+page),api('project-list').catch(()=>[])]);renderDashboard(data.orders,{config,work,api,reload:load,profile:s.profile,websiteProjects});$('previous').hidden=page===0;$('next').hidden=data.orders.length<20;$('account-pagination').hidden=page===0&&data.orders.length<20;$('page-number').textContent='Orders · page '+(page+1);say('Signed in securely.');}
-
+ async function load(){
+  const s=await api('session');
+  $('identity').textContent=s.email;$('signin').hidden=true;$('account').hidden=false;
+  $('auth-shell').hidden=true;$('auth-intro').hidden=true;$('checkout-link').hidden=!config.orderingEnabled;$('code').value='';
+  const link=/^#document=([a-f0-9-]{36})$/i.exec(location.hash);
+  const [data,websiteProjects,documents,linked]=await Promise.all([
+   api('orders?page='+page),api('project-list').catch(()=>[]),api('documents').catch(()=>[]),
+   link?api('documents?id='+encodeURIComponent(link[1])).catch(()=>null):null,
+  ]);
+  const settings={config,work,api,reload:load,profile:s.profile,websiteProjects,documents};
+  renderDashboard(data.orders,settings);
+  $('previous').hidden=page===0;$('next').hidden=data.orders.length<20;
+  $('account-pagination').hidden=page===0&&data.orders.length<20;$('page-number').textContent='Orders · page '+(page+1);
+  if(linked)showLinkedDocument(linked,{showPayments:()=>work(async()=>{
+   const selected=await api('orders?order='+encodeURIComponent(linked.order_id));
+   renderDashboard(selected.orders,settings);$('account-pagination').hidden=true;openSection('payments');
+  })});
+  say(link&&!linked?'This document is unavailable. Sign in with the email used for the order.':'Signed in securely.');
+ }
  function mode(signup){$('email-form').hidden=signup;$('signup-form').hidden=!signup;$('choose-login').setAttribute('aria-pressed',String(!signup));$('choose-signup').setAttribute('aria-pressed',String(signup));$('code-form').hidden=true;$('code').value='';requestedEmail=null;say(signup?'Complete your details, then verify your email.':'Enter your email to receive a login code.');controls();}
  $('choose-login').onclick=()=>mode(false);$('choose-signup').onclick=()=>mode(true);
  for(const kind of ['signup','profile'])for(const id of Object.values(fields[kind]))for(const event of ['input','blur'])$(id).addEventListener(event,()=>{touched.add(id);showErrors(kind,validateCustomerProfile(details(kind)).errors);controls();});

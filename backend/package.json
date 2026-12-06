@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "jose": "6.1.3",
-    "libphonenumber-js": "1.13.18"
+    "libphonenumber-js": "1.13.18",
+    "pdf-lib": "1.17.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",

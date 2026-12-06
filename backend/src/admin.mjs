@@ -2,6 +2,7 @@ import {fail,keys,text,uuid,digest,validateOrder} from './core.mjs';
 import {editableMailTypes,mailTemplateProblem} from '../public/mail-template-format.js';
 import {previewCustomerMail} from './launch-email.mjs';
 import {normalisePhone} from '../public/customer-profile-validation.js';
+import {downloadFinancialPdf} from './financial-pdf.mjs';
 const fields={accept:['order_id'],reject:['order_id'],assign:['order_id','staff_id'],staff_permission:['staff_id','role','active'],invite:['email','role'],note:['order_id','note'],quote_draft:['order_id','item_id','amount_cents','deposit_cents','scope','milestones','validity_days'],quote_prepare:['order_id','version_id'],quote_accept:['order_id','version_id','evidence'],manual_payment:['order_id','item_id','amount_cents','kind','evidence','verified'],refund_approve:['order_id','amount_cents','reason'],production:['order_id','item_id','status'],complete:['order_id'],shipment:['order_id','shipment_id','status','tracking','dispatch_date','notes','items','pickup_confirmed'],enquiry_intake:['source','type','fields'],enquiry_assign:['enquiry_id','staff_id'],enquiry_status:['enquiry_id','status'],draft_email:['order_id','message'],request_artwork:['order_id','message'],request_payment:['order_id','message'],order_update:['order_id','message'],tracking_details:['order_id','message']};
 Object.assign(fields,{retention_hold:['order_id','hold','reason'],retention_record:['order_id','evidence','verified'],refund_record:['order_id','approval_id','evidence','verified'],proof_prepare:['order_id','item_id','manifest','reference','reviewed'],proof_approve:['order_id','item_id','proof_id','reply_hash','from_email','evidence','received_at','verified']});
 fields.dispute_review=['order_id','dispute','event_reference','evidence','verified'];
@@ -162,6 +163,62 @@ export function createAdmin({repo,authenticate,origin,localSession=null,livePaym
    }
    return reply(200,await repo.rpc('netbud_owner_proposal',{p_actor:identity.id,p_action:action,p_data:data}));
   }
+ }
+ if(path==='/api/admin/quote-draft-pdf'&&media){
+  if(request.method!=='GET')fail(405,'method_not_allowed');
+  if(await repo.rpc('netbud_staff',{p_actor:identity.id})!=='owner')fail(403,'access_denied');
+  const query=Object.fromEntries(u.searchParams);keys(query,['order_id','id']);
+  const order_id=uuid(query.order_id), id=uuid(query.id);
+  if(!await repo.rpc('netbud_rate',{p_key:'financial-documents:'+identity.id,p_max:24,p_seconds:600}))fail(429,'rate_limited');
+  const proposals=await repo.rpc('netbud_owner_proposal',{p_actor:identity.id,p_action:'list',p_data:{order_id}});
+  const proposal=proposals.find(proposal=>proposal.id===id&&proposal.status==='draft');
+  if(!proposal)fail(404,'not_found');
+  const [order,business]=await Promise.all([
+   repo.rpc('netbud_admin_read',{p_actor:identity.id,p_resource:'order',p_query:{id:order_id}}),
+   repo.rpc('netbud_public_business'),
+  ]);
+  const items=proposal.contents.items.map(line=>{
+   const item=order.items.find(item=>item.id===line.id);
+   if(!item)fail(409,'invalid_transition');
+   return {name:item.name,quantity:item.quantity,unit_cents:line.unit_cents,
+    amount_cents:item.quantity*line.unit_cents-line.discount_cents};
+  });
+  const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_cents,0);
+  const total=items.reduce((sum,item)=>sum+item.amount_cents,0);
+  return downloadFinancialPdf({kind:'quotation',template_version:1,draft:true,
+   reference:'Draft v'+proposal.version,order_reference:order.reference,
+   customer:{name:order.customer?.name||order.customer_name||order.name,email:order.customer?.email||order.email},
+   seller:{name:'NetBud',email:business.contact_email},items,subtotal_cents:subtotal,
+   discount_cents:subtotal-total,total_cents:total,scope:proposal.contents.scope,terms:proposal.contents.terms,
+   schedule:`Valid for ${proposal.contents.validity_days} days after issue. Any eligible homepage preview credit is applied when the quote is published.`,
+  },{origin});
+ }
+ if(path==='/api/admin/documents'&&media){
+  if(await repo.rpc('netbud_staff',{p_actor:identity.id})!=='owner')fail(403,'access_denied');
+  if(!await repo.rpc('netbud_rate',{p_key:'financial-documents:'+identity.id,p_max:24,p_seconds:600}))fail(429,'rate_limited');
+  if(request.method==='GET'){
+   const query=Object.fromEntries(u.searchParams);keys(query,['order_id','id']);
+   const order=uuid(query.order_id);
+   const principal={p_actor:identity.id,p_order:order};
+   if(!query.id)return reply(200,await repo.rpc('netbud_owner_document',{...principal,p_action:'list'}));
+   const snapshot=await repo.rpc('netbud_owner_document',{...principal,p_action:'get',p_data:{id:uuid(query.id)}});
+   return downloadFinancialPdf(snapshot,{origin});
+  }
+  if(request.method==='POST'){
+   const values=await body();
+   if(values?.send!==undefined){
+    keys(values,['order_id','send']);
+    return reply(200,await repo.rpc('netbud_owner_document',{p_actor:identity.id,p_action:'share',p_order:uuid(values.order_id),p_data:{id:uuid(values.send)}}));
+   }
+   keys(values,['order_id','kind','source']);
+   const {kind,source}=values;
+   if(!['quotation','invoice','deposit_invoice','balance_invoice','receipt','credit_note','statement'].includes(kind))fail(400,'invalid_input');
+   if(['quotation','receipt','credit_note'].includes(kind))uuid(source);
+   else if(source!==undefined)fail(400,'invalid_input');
+   const document=await repo.rpc('netbud_owner_document',{p_actor:identity.id,p_action:'issue',p_order:uuid(values.order_id),p_data:{kind,source}});
+   return reply(200,{reference:document.reference});
+  }
+  fail(405,'method_not_allowed');
  }
  if(path==='/api/admin/global-search'&&media&&request.method==='POST'){
   const input=await body();keys(input,['query']);

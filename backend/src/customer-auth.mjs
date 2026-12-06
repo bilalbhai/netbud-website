@@ -3,6 +3,7 @@ import {decodeJwt} from 'jose';
 import {ApiError,digest,networkKey} from './core.mjs';
 import {supabaseRepository} from './repository.mjs';
 import {validateCustomerProfile} from '../public/customer-profile-validation.js';
+import {downloadFinancialPdf} from './financial-pdf.mjs';
 const COOKIE='__Host-netbud-customer', MAX_AGE=2592000;
 const SIGNUP='__Host-netbud-signup';
 const b64=b=>btoa(String.fromCharCode(...b)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -42,8 +43,8 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
    if(!customerEnabled(env))return response(503,{error:'customer_login_unavailable'});
    const u=new URL(request.url);if(u.origin!==env.APP_ORIGIN)bad(404,'not_found');
    if(request.headers.get('sec-fetch-site')==='cross-site'||(request.headers.has('origin')&&request.headers.get('origin')!==env.APP_ORIGIN))bad(403,'origin_denied');
-   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote','reject-quote','profile','resolve-reference','project-list','project-feedback'].includes(action))bad(404,'not_found');
-   if(action==='profile'?!['GET','POST'].includes(request.method):request.method!==(['config','session','orders','project-list'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
+   const action=u.pathname.slice('/api/customer/'.length);if(!['config','request','verify','session','orders','logout','accept-quote','reject-quote','profile','resolve-reference','project-list','project-feedback','documents','document-pdf'].includes(action))bad(404,'not_found');
+   if(action==='profile'?!['GET','POST'].includes(request.method):request.method!==(['config','session','orders','project-list','documents','document-pdf'].includes(action)?'GET':'POST'))bad(405,'method_not_allowed');
    if(request.method==='POST'&&(request.headers.get('origin')!==env.APP_ORIGIN||!request.headers.get('content-type')?.startsWith('application/json')))bad(403,'origin_denied');
    const network=request.headers.get('CF-Connecting-IP');if(!network)bad(503,'authentication_unavailable');
    const hash=await networkKey(network,env.RATE_LIMIT_HMAC_SECRET),limit=(label,max,seconds)=>repo.rpc('netbud_rate',{p_key:'customer-auth:'+label,p_max:max,p_seconds:seconds});
@@ -80,6 +81,19 @@ export function createCustomerAuth({env,repo=supabaseRepository(env),fetcher=fet
     const r=await response(200,{signedOut:true});r.headers.set('Set-Cookie',cookie('',0));return r;
    }
    const c=await identity(request);
+   if(action==='documents'||action==='document-pdf'){
+    if(!env.ASSETS)bad(404,'not_found');
+    const id=u.searchParams.get('id');
+    if([...u.searchParams.keys()].some(key=>key!=='id')||u.searchParams.getAll('id').length>1||
+      (id!==null||action==='document-pdf')&&!uuid(id))bad(400,'invalid_input');
+    if(!await limit('documents:'+c.user,24,600))bad(429,'rate_limited');
+    const data=await repo.rpc('netbud_customer_document',{p_user:c.user,p_session:c.session,p_hash:c.hash,p_email:c.email,
+     p_action:action==='document-pdf'?'download':id?'describe':'list',p_id:id});
+    if(action==='documents')return response(200,data,c);
+    const pdf=await downloadFinancialPdf(data,{origin:env.APP_ORIGIN});
+    if(c.changed)pdf.headers.set('Set-Cookie',cookie(await seal(c),Math.max(0,Math.floor((c.until-Date.now())/1000))));
+    return pdf;
+   }
    if(action==='project-list'||action==='project-feedback'){
     let data={};
     if(action==='project-feedback'){

@@ -1,3 +1,5 @@
+import {downloadPdf} from './financial-documents.js';
+
 const amount=new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'});
 function add(parent,tag,label,props={}){
  const node=document.createElement(tag);
@@ -49,6 +51,14 @@ async function editor(section,{api,date,order,items,compose}){
    add(copy,'p',detail);
    if(proposal.status!=='draft'&&compose)
     add(item,'button','Email about this quotation',{type:'button'}).onclick=()=>compose('NetBud · Quotation '+order.reference+' v'+proposal.version);
+   if(['sent','accepted'].includes(proposal.status))add(item,'button','Generate quotation PDF',{type:'button'}).onclick=()=>run(async()=>{
+    const document=await api('documents',{order_id,kind:'quotation',source:proposal.id});
+    const rows=await api('documents?'+new URLSearchParams({order_id}));
+    const issued=rows.find(row=>row.reference===document.reference);
+    if(!issued)throw Error('The document list could not be loaded.');
+    downloadPdf(await api('documents?'+new URLSearchParams({order_id,id:issued.id})),document.reference.toLowerCase()+'.pdf');
+    feedback.textContent='Quotation '+document.reference+' is available in Financial documents.';
+   });
    if(proposal.status==='draft')add(item,'button','Edit draft',{type:'button'}).onclick=()=>open(proposal);
    if(['sent','rejected'].includes(proposal.status)&&['received','accepted'].includes(order.status))
     add(item,'button','Revise quotation',{type:'button'}).onclick=()=>open(null,proposal);
@@ -110,6 +120,13 @@ async function editor(section,{api,date,order,items,compose}){
    });
   };
   if(record?.status==='draft'){
+   add(controls,'button','Download draft PDF',{type:'button'}).onclick=()=>{
+    if(unsaved){feedback.textContent='Save the current edits before downloading.';return;}
+    run(async()=>{
+     const pdf=await api('quote-draft-pdf?'+new URLSearchParams({order_id,id}));
+     downloadPdf(pdf,'netbud-quotation-draft.pdf');
+    });
+   };
    add(controls,'button','Send saved quotation',{type:'button'}).onclick=()=>{
     if(unsaved){feedback.textContent='Save the current edits before sending.';return;}
     if(!window.confirm('Publish this quotation to the customer’s account and queue one notification email?'))return;

@@ -22,7 +22,7 @@ export function initialiseDashboard(){
  for(const [key,[title]] of Object.entries(sections)){if(key==='overview'||key==='profile')el('span',key==='overview'?'WORKSPACE':'ACCOUNT',$('account-nav'),'nav-group');const b=el('button',undefined,$('account-nav'));b.type='button';b.dataset.section=key;b.append(icon(key));el('span',title,b);b.onclick=()=>openSection(key);if($('mobile-section')){const option=el('option',title,$('mobile-section'));option.value=key;}}
  if($('mobile-section'))$('mobile-section').onchange=()=>openSection($('mobile-section').value);
  document.querySelectorAll('[data-open-section]').forEach(b=>b.onclick=()=>openSection(b.dataset.openSection));
- openSection(sections[location.hash.slice(1)]?location.hash.slice(1):'overview');
+ openSection(sections[location.hash.slice(1)]?location.hash.slice(1):'overview',false);
  window.addEventListener('hashchange',()=>{if(sections[location.hash.slice(1)])openSection(location.hash.slice(1),false);});
 }
 export function openSection(key,hash=true){
@@ -148,7 +148,24 @@ export function renderDashboard(orders,options){
  const artwork=orders.filter(o=>o.items?.some(i=>i.artwork_status&&i.artwork_status!=='not_required'));if(!artwork.length)empty($('artwork-files'),'No artwork needed right now.','Artwork requirements and approval status will appear with relevant orders.',null);
  for(const o of artwork){const box=el('article',undefined,$('artwork-files'),'panel');el('h2',orderTitle(o.reference),box,'order-reference');for(const i of o.items||[])if(i.artwork_status&&i.artwork_status!=='not_required'){el('h3',i.name,box);badge(box,i.artwork_status);}el('p','For original image quality, email your artwork with your order number, name and phone number.',box);const a=el('a','Email artwork to orders@netbud.com.au ↗',box,'inline-link');a.href='mailto:orders@netbud.com.au?subject='+encodeURIComponent('Artwork · '+orderTitle(o.reference));const wa=el('a','WhatsApp NetBud ↗',box,'inline-link');wa.href='https://wa.me/61425714451?text='+encodeURIComponent('Artwork for '+orderTitle(o.reference));wa.target='_blank';wa.rel='noopener noreferrer';}
  el('div','Receipts are emailed after verified payment. For an invoice or another copy, contact us with your order number.',$('documents'),'section-note');if(!orders.length)empty($('documents'),'Your documents, together.','Order-related documents can be requested here after placing an order.',null);
+ for(const document of options.documents||[]){
+  const row=el('article',undefined,$('documents'),'document-row');
+  el('h2',document.reference,row,'order-reference');
+  el('span',orderTitle(document.order_reference)+' · '+date(document.issued_at)+' · '+money(document.total_cents),row);
+  const a=el('a','Download PDF',row,'inline-link');a.href='/api/customer/document-pdf?'+new URLSearchParams({id:document.id});
+ }
  for(const o of orders){const box=el('article',undefined,$('documents'),'document-row');el('h2',orderTitle(o.reference),box,'order-reference');el('span',date(o.created_at)+' · '+money(o.total_cents),box);let links=0;for(const [title,value] of [['View invoice',o.invoice_url],['View receipt',o.receipt_url]]){const url=safeLink(value);if(url){const a=el('a',title+' ↗',box,'inline-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';links++;}}if(!links)mail(box,'Request a document','Invoice / receipt · '+o.reference);}
  const addresses=new Set();for(const o of orders){if(o.delivery!=='shipping'||!o.address)continue;const value=[o.address.line1,o.address.line2,o.address.suburb,o.address.state,o.address.postcode,o.address.country].filter(Boolean).join(', ');if(!value||addresses.has(value))continue;addresses.add(value);const box=el('article',undefined,$('addresses'),'panel');el('h2','Delivery address',box);el('p',value,box);el('span','Recorded with '+o.reference,box,'muted');}
  if(!addresses.size)empty($('addresses'),'No delivery addresses yet.','Addresses recorded with shipped orders will appear here. Digital services do not need a shipping address.',null);else el('p','Choose your delivery address at checkout for each new order.',$('addresses'),'section-note');
+}
+
+export function showLinkedDocument(document,{showPayments}){
+ openSection('documents',false);
+ const box=el('article',undefined,null,'panel');$('documents').prepend(box);
+ el('h2',document.reference,box,'order-reference');
+ el('p',orderTitle(document.order_reference)+' · Document total '+money(document.total_cents),box);
+ el('p','Confirmed payments '+money(document.confirmed_cents)+' · Order balance '+money(document.outstanding_cents),box);
+ const a=el('a','Download PDF',box,'inline-link');a.href='/api/customer/document-pdf?'+new URLSearchParams({id:document.id});
+ if(document.payable)action(box,document.quotation_status==='sent'?'Review quotation':'View available payment options',showPayments);
+ else el('p','No payment is available through this document.',box);
 }
